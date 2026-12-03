@@ -18,7 +18,6 @@ import {
   runRecipe,
   type Step,
   type StepRef,
-  saveAs,
   startRun,
   stepById,
   tails,
@@ -305,13 +304,9 @@ function stepDone(ref: StepRef, cardId: string): void {
   for (const step of next) bringUp(run, step, now, cardId)
   if (runFinished(run)) {
     state.runs = state.runs.filter((r) => r !== run)
-    if (!run.recipe.name && run.recipe.steps.length > 1) justFinished.value = run
   }
   tick(true)
 }
-
-/** A chain that has just been cooked end to end and has no name yet: the app offers to save it. */
-export const justFinished = ref<Run | null>(null)
 
 /** Done on an instruction card. */
 export function doneNote(id: string): void {
@@ -434,15 +429,6 @@ export function stepContext(card: Timer | Note): { run: Run; step: Step } | unde
   const run = runById(card.step.runId)
   const step = run && stepById(run.recipe, card.step.stepId)
   return run && step ? { run, step } : undefined
-}
-
-/** Keep a cooked chain (or the run of a recipe) under a name, for the Prep list. */
-export function saveRecipe(run: Run, name: string): void {
-  const recipe = saveAs(run, tidyName(name))
-  state.recipes.push(recipe)
-  run.recipe.name = recipe.name // the cards now say which recipe they're part of, and it isn't offered again at the end
-  justFinished.value = null
-  void play('beep', true)
 }
 
 /** A recipe started from scratch: a name, then its screen fills in the rest. */

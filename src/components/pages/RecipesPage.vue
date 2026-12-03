@@ -44,7 +44,7 @@ function create() {
         </button>
       </li>
     </ul>
-    <p v-else class="empty">Nothing here yet. A recipe is a chain of timers and instructions: build one below, import one with an AI's help, or keep one from a chain you're cooking.</p>
+    <p v-else class="empty">Nothing here yet. A recipe is a chain of timers and instructions: build one below, or import one with an AI's help.</p>
 
     <form v-if="naming" class="naming" @submit.prevent="create">
       <input ref="box" v-model="name" class="field" autocomplete="off" enterkeyhint="done" placeholder="Chicken curry" aria-label="Recipe name" maxlength="60" />

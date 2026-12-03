@@ -9,7 +9,6 @@ import ImportPage from './components/pages/ImportPage.vue'
 import RecipePage from './components/pages/RecipePage.vue'
 import RecipesPage from './components/pages/RecipesPage.vue'
 import StepsPage from './components/pages/StepsPage.vue'
-import SaveRecipeSheet from './components/SaveRecipeSheet.vue'
 import SettingsSheet from './components/SettingsSheet.vue'
 import SizzleLogo from './components/SizzleLogo.vue'
 import SyncSheet from './components/SyncSheet.vue'
@@ -26,16 +25,7 @@ import { isNote, type Recipe, type Step, tails } from './lib/recipe'
 import { theme, toggleTheme } from './lib/theme'
 import { anyPausedByAll, countingTimers, displayOrder, isPending, statusOf, syncable } from './lib/timer'
 import { watching } from './lib/watching'
-import {
-  arrivals,
-  chainEnd,
-  justFinished,
-  pauseEverything,
-  resumeEverything,
-  runOfCard,
-  type StepTarget,
-  state,
-} from './store'
+import { arrivals, chainEnd, pauseEverything, resumeEverything, runOfCard, type StepTarget, state } from './store'
 
 // Which wizard is open, if any: start a timer now, or prep one for later.
 const sheet = ref<'start' | 'prep' | null>(null)
@@ -307,7 +297,11 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 </script>
 
 <template>
-  <div class="app">
+  <!-- Where the video sits (and what makes room for it) hangs off these classes. -->
+  <div
+    class="app"
+    :class="{ watching: !!watching, 'on-page': !!page, 'on-start': !cards.length && !page, 'with-sync': canSync && !page }"
+  >
     <!-- For screen readers: what just happened (a dish is ready, a flip is due, sound came on). -->
     <div class="sr-only" role="status" aria-live="polite">{{ announcement.urgent ? '' : announcement.text }}</div>
     <div class="sr-only" role="alert">{{ announcement.urgent ? announcement.text : '' }}</div>
@@ -345,8 +339,10 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
       </button>
     </Transition>
 
-    <div class="stage" :class="{ watching: watching && !page }">
-      <WatchPanel v-if="!page" class="video" />
+    <!-- The video is never unmounted by a change of screen (that would stop it): only the
+         app's classes say where it sits. -->
+    <div class="stage">
+      <WatchPanel class="video" />
     <main :class="{ 'has-timers': cards.length > 0 && !page, 'with-sync': canSync && !page, 'is-page': !!page }">
       <RecipesPage
         v-if="page?.kind === 'recipes'"
@@ -524,7 +520,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     />
     <WatchSheet v-if="watchOpen" @close="watchOpen = false" />
     <QrSheet v-if="qrOpen" @close="qrOpen = false" />
-    <SaveRecipeSheet v-if="justFinished" :run="justFinished" @close="justFinished = null" />
   </div>
 </template>
 
@@ -727,34 +722,83 @@ h1 {
   right: calc(max(16px, env(safe-area-inset-right)) + 2 * (56px + 10px));
 }
 
-/* The video and the cards: stacked on a phone (the video stays put at the top while the cards
-   scroll under it), side by side on a wide screen. Nothing is ever drawn over the picture. */
+/* The video stays on every screen, in one fixed place, with everything else laid out around
+   it; nothing is ever drawn over the picture (only a full-screen sheet may cover it).
+   Phone: a band in the lower third, just above the dock (above the corner buttons on the
+   start screen, at the bottom on a recipe page); Pause all moves up above it, and the page
+   leaves room to scroll everything out from under it. Wide screen: the lower-left corner,
+   with the cards, pages and dock to its right. */
 .stage {
   display: flex;
   flex-direction: column;
   flex: 1;
 }
 
-.stage.watching .video {
-  position: sticky;
-  top: calc(8px + env(safe-area-inset-top));
-  z-index: 5;
-  margin-bottom: 12px;
+.app {
+  --video-w: min(100vw - 32px, 60vh); /* 60vh wide is about a third of the screen high */
+  --video-space: 0px;
+  --video-bottom: calc(104px + env(safe-area-inset-bottom)); /* above the dock */
+}
+
+.app.watching {
+  --video-space: calc(var(--video-w) * 9 / 16 + 12px); /* its height and a gap */
+}
+
+.app.with-sync {
+  --video-bottom: calc(172px + env(safe-area-inset-bottom)); /* Sync Finish is the dock's extra row */
+}
+
+.app.on-start {
+  --video-bottom: calc(88px + env(safe-area-inset-bottom)); /* above the corner buttons */
+}
+
+.app.on-page {
+  --video-bottom: calc(16px + env(safe-area-inset-bottom)); /* no dock under a page */
+}
+
+.app.watching .video {
+  position: fixed;
+  z-index: 11; /* over the dock's fade, under every sheet */
+}
+
+@media (max-width: 899px) {
+  .app.watching .video {
+    left: 50%;
+    bottom: var(--video-bottom);
+    width: var(--video-w);
+    transform: translateX(-50%);
+  }
+  .app.watching main {
+    padding-bottom: calc(var(--video-bottom) + var(--video-space) + 8px);
+  }
+  .app.watching main.has-timers {
+    padding-bottom: calc(var(--video-bottom) + var(--video-space) + 64px); /* and Pause all */
+  }
+  .app.watching .pause-all {
+    bottom: calc(var(--video-bottom) + var(--video-space));
+  }
 }
 
 @media (min-width: 900px) {
-  .stage.watching {
-    display: grid;
-    grid-template-columns: minmax(0, 2fr) minmax(340px, 1fr);
-    gap: 20px;
-    align-items: start;
+  .app {
+    /* Two thirds of the app's width, but never taller than the screen allows. */
+    --video-w: min((min(100vw, 1200px) - 52px) * 2 / 3, (100vh - 60px) * 16 / 9);
+    --video-left: max(16px, (100vw - 1200px) / 2 + 16px);
+    --beside-video: calc(var(--video-left) + var(--video-w) + 20px);
   }
-  .stage.watching .video {
-    top: 14px;
-    margin-bottom: 0;
+  .app.watching .video {
+    left: var(--video-left);
+    bottom: calc(16px + env(safe-area-inset-bottom));
+    width: var(--video-w);
   }
-  .stage.watching main .grid {
+  .app.watching main {
+    margin-left: calc(var(--video-w) + 20px);
+  }
+  .app.watching main .grid {
     grid-template-columns: 1fr;
+  }
+  .app.watching .dock {
+    left: var(--beside-video);
   }
 }
 

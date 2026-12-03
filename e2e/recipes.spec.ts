@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test'
 import { card, clockNear, controlClock, MIN, pass, seed, sheet, startTimer } from './helpers'
 
 // A chain of steps, built while cooking: veg 5 min → "move the veg to a bowl" → chicken 8 min.
-// Done on each step brings up the next, in its place; the finished chain can be kept as a recipe.
+// Done on each step brings up the next, in its place; nothing asks to keep the chain mid-cook.
 
 /** The card's list-plus button: straight to "what comes next?" for a lone timer; the chain's graph once there is one. */
 async function pressNext(page: import('@playwright/test').Page, card: string) {
@@ -47,7 +47,9 @@ async function addTimerStep(
   await leaveGraph(page)
 }
 
-test('steps follow one another, each in the place of the last, and the chain can be saved', async ({ page }) => {
+test('steps follow one another, each in the place of the last, and nothing asks to save the chain', async ({
+  page,
+}) => {
   await controlClock(page)
   await page.goto('/')
   await startTimer(page, 'Veg', 5)
@@ -57,10 +59,11 @@ test('steps follow one another, each in the place of the last, and the chain can
   await expect(nextButton).toBeVisible()
   await expect(page.locator('.card')).toHaveCount(1) // nothing else on screen yet
 
-  // With a chain to see, the button shows it: a step can be changed there, and the lot kept as a recipe early.
+  // With a chain to see, the button shows it: a step can be changed there.
   await nextButton.click()
   await expect(page.getByRole('heading', { name: 'This recipe', level: 1 })).toBeVisible() // a page, not a sheet: room for the graph
   await expect(page.getByText('0 of 3 steps done')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Keep as a recipe' })).toHaveCount(0)
   await page.getByRole('button', { name: 'Move the veg to a bowl' }).click()
   await page.getByRole('button', { name: 'Change this step' }).click()
   await expect(sheet(page).getByText('Change step')).toBeVisible()
@@ -78,6 +81,8 @@ test('steps follow one another, each in the place of the last, and the chain can
   await expect(note).toBeVisible()
   await expect(note).toContainText('Step 2 of 3')
   await expect(page.locator('.card')).toHaveCount(1)
+  await page.reload()
+  await expect(note).toBeVisible() // a run survives a reload
   await pass(page, 2 * MIN) // an instruction waits for its Done; nothing counts down
   await note.getByRole('button', { name: 'Done' }).click()
 
@@ -90,29 +95,11 @@ test('steps follow one another, each in the place of the last, and the chain can
   await pass(page, 8 * MIN + 500)
   await card(page, 'Chicken ready').getByRole('button', { name: 'Done, Chicken' }).click()
 
-  // The chain is over: keep it?
-  const save = page.getByRole('dialog', { name: 'Keep that as a recipe?' })
-  await expect(save).toContainText('3 steps, 13 min')
-  await save.getByRole('textbox', { name: 'Recipe name' }).fill('stir fry')
-  await save.getByRole('button', { name: 'Save recipe' }).click()
-  await expect(save).toBeHidden()
+  // The chain is over, and nothing interrupts the cook to ask about keeping it.
   await expect(page.locator('.card')).toHaveCount(0)
-
-  // …and it's in Recipes, on the start screen, not on either timer path.
-  await page.getByRole('button', { name: 'New timer' }).click()
-  await expect(sheet(page).getByText('Recipes')).toBeHidden()
-  await sheet(page).getByRole('button', { name: 'Close' }).click()
+  await expect(page.getByRole('dialog')).toHaveCount(0)
   await page.getByRole('button', { name: 'Recipes' }).click()
-  await page.getByRole('button', { name: 'Stir fry: 3 steps · 13 min' }).click()
-  await expect(page.getByRole('heading', { name: 'Stir fry', level: 1 })).toBeVisible()
-  await expect(page.getByText('3 steps · 13 min')).toBeVisible()
-  await page.getByRole('button', { name: 'Prep Stir fry' }).click()
-  await expect(page.getByRole('heading', { name: 'Stir fry', level: 1 })).toBeHidden()
-  await expect(card(page, 'Veg')).toBeVisible()
-  await expect(card(page, 'Veg')).toContainText('Ready to start')
-  await expect(page.locator('.card')).toHaveCount(1)
-  await page.reload()
-  await expect(card(page, 'Veg')).toBeVisible() // a run survives a reload
+  await expect(page.getByText('Nothing here yet.')).toBeVisible()
 })
 
 test('a recipe step is not Sync Finish material, and ✕ removes the whole chain', async ({ page }) => {
