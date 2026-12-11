@@ -23,7 +23,7 @@ An installed copy doesn't update silently: when a new version has been deployed,
 ## Testing
 
 - **Unit tests** (Vitest, `src/**/*.test.ts`) cover the timer engine, Sync Finish maths, Pause all, food search and icons, name tidying, spoken-timer parsing, mic audio handling (resampling, end of speech, trimming), time history and saved-data migrations.
-- **End-to-end tests** (Playwright, `e2e/`) drive the production build at phone size in the Chrome that's already installed, so there is no browser download: the wizard, search, presets, the bell, finishing and its sounds, remove confirmation, prepping, Sync Finish, Pause all, theme and QR, and the mic (with Chrome's pretend microphone and a stand-in for the speech worker, so no model is downloaded). They're headless and print dots; add `-- --ui` to watch, or `E2E_VERBOSE=1` for console output. Kitchen time is fast-forwarded with Playwright's clock (`e2e/helpers.ts`).
+- **End-to-end tests** (Playwright, `e2e/`) drive the production build at phone size in the Chrome that's already installed, so there is no browser download: the wizard, search, presets, the bell, finishing and its sounds, remove confirmation, prepping, Sync Finish, Pause all, theme, Christmas snow and QR, and the mic (with Chrome's pretend microphone and a stand-in for the speech worker, so no model is downloaded). They're headless and print dots; add `-- --ui` to watch, or `E2E_VERBOSE=1` for console output. Kitchen time is fast-forwarded with Playwright's clock (`e2e/helpers.ts`).
 - **Biome** lints and formats everything (`biome.json`); `.vscode/` points the editor at it for format-on-save.
 
 ## On a phone
@@ -42,6 +42,10 @@ On the empty start screen, Sizzle's voice, the theme toggle and the QR code are 
 ## Light and dark
 
 Sizzle follows the device's light/dark setting until the toggle on the start screen (next to the QR button) is used; after that the choice sticks on that device. The theme is a `data-theme` attribute on `<html>`, set before first paint by a small script in `index.html` and kept current by `src/lib/theme.ts`; the light palette is the `[data-theme='light']` block in `src/style.css`.
+
+### Christmas snow
+
+From Christmas Eve to Boxing Day (24–26 December, by the device's date; it starts at midnight even mid-cook) gentle snow drifts behind everything in either theme. It's decoration only: no state colour changes, and it sits beneath the cards so it never covers a button. Under reduced motion there's no snow. On those days the Settings sheet has a "Christmas snow" switch; turning it off lasts for the rest of that Christmas and the snow is back the next year. The dates are `src/lib/christmas.ts` (pure, tested), the state `src/lib/festive.ts`, the flakes `src/components/ChristmasSnow.vue` (CSS only).
 
 ## Making a timer, and alerts
 

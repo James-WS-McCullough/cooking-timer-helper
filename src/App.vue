@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AlertSheet from './components/AlertSheet.vue'
+import ChristmasSnow from './components/ChristmasSnow.vue'
 import MicIcon from './components/MicIcon.vue'
 import NewTimerSheet from './components/NewTimerSheet.vue'
 import NextStepSheet from './components/NextStepSheet.vue'
@@ -21,6 +22,7 @@ import WatchSheet from './components/WatchSheet.vue'
 import { announcement } from './lib/announce'
 import { play, soundReady } from './lib/audio'
 import { dialogOpen } from './lib/dialog'
+import { snowing } from './lib/festive'
 import { isNote, type Recipe, type Step, tails } from './lib/recipe'
 import { theme, toggleTheme } from './lib/theme'
 import { anyPausedByAll, countingTimers, displayOrder, isPending, statusOf, syncable } from './lib/timer'
@@ -305,6 +307,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
     <!-- For screen readers: what just happened (a dish is ready, a flip is due, sound came on). -->
     <div class="sr-only" role="status" aria-live="polite">{{ announcement.urgent ? '' : announcement.text }}</div>
     <div class="sr-only" role="alert">{{ announcement.urgent ? announcement.text : '' }}</div>
+    <ChristmasSnow v-if="snowing" />
     <UpdateToast />
     <VoiceBubble v-if="cards.length" />
 

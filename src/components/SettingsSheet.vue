@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
-// The few things that aren't about a timer: Sizzle's voice, light/dark, and the QR
-// code. On the start screen they're loose buttons; once timers are running they
-// live here, behind the gear.
+// The few things that aren't about a timer: Sizzle's voice, light/dark, the QR code
+// and, at Christmas, the snow. On the start screen most are loose buttons; once timers
+// are running they live here, behind the sliders.
 import { alarmStyle, setAlarmStyle } from '../lib/audio'
 import { useDialog } from '../lib/dialog'
+import { christmas, setSnow, snowing } from '../lib/festive'
 import { theme, toggleTheme } from '../lib/theme'
 import VoiceButton from './VoiceButton.vue'
 
@@ -60,6 +61,27 @@ useDialog(panel, () => emit('close'))
           <small>{{ alarmStyle === 'mix' ? 'On: music keeps playing. Silent switch silences alarms too.' : 'Off: alarms cut in and always sound.' }}</small>
         </span>
         <span class="knob" :class="{ on: alarmStyle === 'mix' }" aria-hidden="true" />
+      </button>
+
+      <!-- Only at Christmas (24–26 Dec), when there's snow to turn off. -->
+      <button
+        v-if="christmas"
+        class="row action"
+        role="switch"
+        :aria-checked="snowing"
+        aria-label="Christmas snow"
+        @click="setSnow(!snowing)"
+      >
+        <span class="icon">
+          <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M9.5 4l2.5 2.5L14.5 4M9.5 20l2.5-2.5 2.5 2.5" />
+          </svg>
+        </span>
+        <span class="label">
+          <strong>Christmas snow</strong>
+          <small>{{ snowing ? 'On: snow drifts behind your timers' : 'Off until next Christmas' }}</small>
+        </span>
+        <span class="knob" :class="{ on: snowing }" aria-hidden="true" />
       </button>
 
       <button class="row action" @click="emit('watch')">
