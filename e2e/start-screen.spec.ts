@@ -125,3 +125,14 @@ test('Settings: alarms cut in by default; "over music" is a switch that sticks',
   await page.getByRole('button', { name: 'Settings' }).click()
   await expect(page.getByRole('switch', { name: 'Alarms over music' })).toHaveAttribute('aria-checked', 'true')
 })
+
+test('on a small phone her caption stays clear of the corner buttons, whatever it says', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 667 }) // iPhone SE
+  const caption = page.locator('.voice .caption')
+  const watch = page.getByRole('button', { name: 'Watch while you cook' })
+  for (const text of ['Voice off', 'Downloading 90%', "Couldn't load my voice"]) {
+    await caption.evaluate((el, t) => (el.textContent = t), text) // the longest things it can say
+    const [c, w] = [await caption.boundingBox(), await watch.boundingBox()]
+    expect(c && w && c.x + c.width <= w.x, text).toBe(true)
+  }
+})

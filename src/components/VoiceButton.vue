@@ -128,6 +128,27 @@ useDialog(intro, () => (introOpen.value = false), { when: introOpen })
   border-color: var(--danger);
 }
 
+/* A phone has no room beside her: the watch, theme and QR buttons along the bottom
+   (3 × 56px, 10px apart) leave about 60px at 375px wide, and "Couldn't load my voice"
+   needs about 170. So the caption tucks under her chin like a name badge, and wraps
+   rather than ever reaching the buttons. */
+@media (max-width: 499px) {
+  .voice:not(.inline) .toggle {
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+  }
+
+  .voice:not(.inline) .caption {
+    position: relative; /* over her chin, not under it */
+    margin: -12px 0 0;
+    max-width: calc(100vw - 2 * 16px - 3 * 56px - 2 * 10px - 10px - env(safe-area-inset-left) - env(safe-area-inset-right));
+    white-space: normal;
+    text-align: center;
+    text-wrap: balance;
+  }
+}
+
 /* As a Settings row: in the flow, and the whole row is the switch. */
 .voice.inline {
   position: static;
