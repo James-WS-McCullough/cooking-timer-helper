@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isChristmas, snowFalls } from './christmas'
+import { festiveOn, isChristmas } from './christmas'
 
 const at = (iso: string) => new Date(iso) // no offset: local time, as the cook's clock reads it
 
@@ -18,17 +18,17 @@ describe('isChristmas', () => {
   })
 })
 
-describe('snowFalls', () => {
-  it('snows at Christmas unless the cook turned it off this year', () => {
-    expect(snowFalls(at('2026-12-25T10:00:00'), null)).toBe(true)
-    expect(snowFalls(at('2026-12-25T10:00:00'), 2026)).toBe(false)
+describe('festiveOn', () => {
+  it('is festive at Christmas unless the cook turned it off this year', () => {
+    expect(festiveOn(at('2026-12-25T10:00:00'), null)).toBe(true)
+    expect(festiveOn(at('2026-12-25T10:00:00'), 2026)).toBe(false)
   })
 
   it('comes back the next Christmas after an opt-out', () => {
-    expect(snowFalls(at('2027-12-24T10:00:00'), 2026)).toBe(true)
+    expect(festiveOn(at('2027-12-24T10:00:00'), 2026)).toBe(true)
   })
 
-  it('never snows outside Christmas', () => {
-    expect(snowFalls(at('2026-07-04T10:00:00'), null)).toBe(false)
+  it('is never festive outside Christmas', () => {
+    expect(festiveOn(at('2026-07-04T10:00:00'), null)).toBe(false)
   })
 })

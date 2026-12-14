@@ -77,7 +77,7 @@ export async function pass(page: Page, ms: number) {
   await page.clock.runFor(ms)
 }
 
-/** Records the sound effects the app actually plays, by name. Call before goto. */
+/** Records the sound effects the app actually plays, by name ("Christmas Notify" for the Christmas set). Call before goto. */
 export async function recordSounds(page: Page) {
   await page.addInitScript(() => {
     const played: number[] = []
@@ -94,8 +94,13 @@ export async function recordSounds(page: Page) {
       const ctx = new OfflineAudioContext(1, 1, 44100)
       const out: Record<string, string> = {}
       for (const file of ['Beep', 'Timer Start', 'Timer Complete', 'Notify']) {
-        const data = await (await fetch(`${document.baseURI}${encodeURIComponent(file)}.mp3`)).arrayBuffer()
-        out[(await ctx.decodeAudioData(data)).duration.toFixed(2)] = file
+        for (const [folder, prefix] of [
+          ['', ''],
+          ['christmas/', 'Christmas '],
+        ]) {
+          const data = await (await fetch(`${document.baseURI}${folder}${encodeURIComponent(file)}.mp3`)).arrayBuffer()
+          out[(await ctx.decodeAudioData(data)).duration.toFixed(2)] = prefix + file
+        }
       }
       return out
     })

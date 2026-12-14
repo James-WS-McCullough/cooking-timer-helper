@@ -1,11 +1,11 @@
 <script setup lang="ts">
 import { ref } from 'vue'
 // The few things that aren't about a timer: Sizzle's voice, light/dark, the QR code
-// and, at Christmas, the snow. On the start screen most are loose buttons; once timers
+// and, at Christmas, the theme. On the start screen most are loose buttons; once timers
 // are running they live here, behind the sliders.
 import { alarmStyle, setAlarmStyle } from '../lib/audio'
 import { useDialog } from '../lib/dialog'
-import { christmas, setSnow, snowing } from '../lib/festive'
+import { christmas, festive, setFestive } from '../lib/festive'
 import { theme, toggleTheme } from '../lib/theme'
 import VoiceButton from './VoiceButton.vue'
 
@@ -63,14 +63,14 @@ useDialog(panel, () => emit('close'))
         <span class="knob" :class="{ on: alarmStyle === 'mix' }" aria-hidden="true" />
       </button>
 
-      <!-- Only at Christmas (24–26 Dec), when there's snow to turn off. -->
+      <!-- Only at Christmas (24–26 Dec), when there's a theme to turn off: the snow and the sounds together. -->
       <button
         v-if="christmas"
         class="row action"
         role="switch"
-        :aria-checked="snowing"
-        aria-label="Christmas snow"
-        @click="setSnow(!snowing)"
+        :aria-checked="festive"
+        aria-label="Christmas theme"
+        @click="setFestive(!festive)"
       >
         <span class="icon">
           <svg viewBox="0 0 24 24" width="26" height="26" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -78,10 +78,10 @@ useDialog(panel, () => emit('close'))
           </svg>
         </span>
         <span class="label">
-          <strong>Christmas snow</strong>
-          <small>{{ snowing ? 'On: snow drifts behind your timers' : 'Off until next Christmas' }}</small>
+          <strong>Christmas theme</strong>
+          <small>{{ festive ? 'On: snow, and festive dings and chimes' : 'Off until next Christmas' }}</small>
         </span>
-        <span class="knob" :class="{ on: snowing }" aria-hidden="true" />
+        <span class="knob" :class="{ on: festive }" aria-hidden="true" />
       </button>
 
       <button class="row action" @click="emit('watch')">

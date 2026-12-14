@@ -7,9 +7,9 @@ export function isChristmas(at: Date): boolean {
 }
 
 /**
- * Whether it snows: at Christmas, unless the cook turned it off this year. The opt-out
- * is the year it was made, so it lasts one Christmas and the snow is back the next.
+ * Whether Sizzle is festive (snow, Christmas sounds): at Christmas, unless the cook turned it off this year. The opt-out
+ * is the year it was made, so it lasts one Christmas and it's all back the next.
  */
-export function snowFalls(at: Date, offInYear: number | null): boolean {
+export function festiveOn(at: Date, offInYear: number | null): boolean {
   return isChristmas(at) && offInYear !== at.getFullYear()
 }

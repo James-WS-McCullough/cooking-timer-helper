@@ -3,7 +3,8 @@
 // audio after a user gesture, so unlock() is wired to every tap; once the
 // context is running, timers can sound on their own.
 
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
+import { festive } from './festive'
 
 export type Sfx = 'beep' | 'start' | 'complete' | 'notify'
 
@@ -12,6 +13,14 @@ const FILES: Record<Sfx, string> = {
   start: 'Timer Start.mp3',
   complete: 'Timer Complete.mp3',
   notify: 'Notify.mp3',
+}
+
+/** The Christmas set: same names, own folder; synthesised by scripts/christmas-sounds.py. Played while lib/festive says so. */
+const CHRISTMAS = 'christmas/'
+
+/** The file each sound plays from right now, relative to the app's base URL. */
+function fileFor(name: Sfx): string {
+  return (festive.value ? CHRISTMAS : '') + encodeURIComponent(FILES[name])
 }
 
 const VIBRATE: Partial<Record<Sfx, number[]>> = {
@@ -23,7 +32,7 @@ const VIBRATE: Partial<Record<Sfx, number[]>> = {
 export const soundReady = ref(false)
 
 let ctx: AudioContext | null = null
-const buffers = new Map<Sfx, Promise<AudioBuffer>>()
+const buffers = new Map<string, Promise<AudioBuffer>>() // by file
 
 function context(): AudioContext | null {
   if (ctx) return ctx
@@ -42,18 +51,18 @@ function context(): AudioContext | null {
 /** The app's one AudioContext (the robot's voice plays through it too), or null if audio isn't available. */
 export const audioContext = context
 
-function buffer(c: AudioContext, name: Sfx): Promise<AudioBuffer> {
-  let loading = buffers.get(name)
+function buffer(c: AudioContext, file: string): Promise<AudioBuffer> {
+  let loading = buffers.get(file)
   if (!loading) {
-    loading = fetch(import.meta.env.BASE_URL + encodeURIComponent(FILES[name]))
+    loading = fetch(import.meta.env.BASE_URL + file)
       .then((res) => {
-        if (!res.ok) throw new Error(`${FILES[name]}: ${res.status}`)
+        if (!res.ok) throw new Error(`${file}: ${res.status}`)
         return res.arrayBuffer()
       })
       .then((data) => c.decodeAudioData(data))
     // Don't cache a failure (e.g. offline before the first visit finished caching).
-    loading.catch(() => buffers.delete(name))
-    buffers.set(name, loading)
+    loading.catch(() => buffers.delete(file))
+    buffers.set(file, loading)
   }
   return loading
 }
@@ -172,7 +181,7 @@ export async function play(name: Sfx, fromGesture = false): Promise<void> {
       if ((c.state as AudioContextState) !== 'running') return
     }
     const source = c.createBufferSource()
-    source.buffer = await buffer(c, name)
+    source.buffer = await buffer(c, fileFor(name))
     source.connect(c.destination)
     source.start()
   } catch {
@@ -189,7 +198,12 @@ export function installAudio(): void {
       ctx.resume().catch(() => {})
     }
   })
-  // Decode everything up front so the first alarm isn't late.
+  // Decode the set in use up front so the first alarm isn't late (and the other set the moment the theme changes).
   const c = context()
-  if (c) for (const name of Object.keys(FILES) as Sfx[]) buffer(c, name).catch(() => {})
+  if (!c) return
+  const decodeAll = () => {
+    for (const name of Object.keys(FILES) as Sfx[]) buffer(c, fileFor(name)).catch(() => {})
+  }
+  decodeAll()
+  watch(festive, decodeAll)
 }

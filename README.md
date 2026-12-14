@@ -23,7 +23,7 @@ An installed copy doesn't update silently: when a new version has been deployed,
 ## Testing
 
 - **Unit tests** (Vitest, `src/**/*.test.ts`) cover the timer engine, Sync Finish maths, Pause all, food search and icons, name tidying, spoken-timer parsing, mic audio handling (resampling, end of speech, trimming), time history and saved-data migrations.
-- **End-to-end tests** (Playwright, `e2e/`) drive the production build at phone size in the Chrome that's already installed, so there is no browser download: the wizard, search, presets, the bell, finishing and its sounds, remove confirmation, prepping, Sync Finish, Pause all, theme, Christmas snow and QR, and the mic (with Chrome's pretend microphone and a stand-in for the speech worker, so no model is downloaded). They're headless and print dots; add `-- --ui` to watch, or `E2E_VERBOSE=1` for console output. Kitchen time is fast-forwarded with Playwright's clock (`e2e/helpers.ts`).
+- **End-to-end tests** (Playwright, `e2e/`) drive the production build at phone size in the Chrome that's already installed, so there is no browser download: the wizard, search, presets, the bell, finishing and its sounds, remove confirmation, prepping, Sync Finish, Pause all, theme, the Christmas theme (snow and sounds) and QR, and the mic (with Chrome's pretend microphone and a stand-in for the speech worker, so no model is downloaded). They're headless and print dots; add `-- --ui` to watch, or `E2E_VERBOSE=1` for console output. Kitchen time is fast-forwarded with Playwright's clock (`e2e/helpers.ts`).
 - **Biome** lints and formats everything (`biome.json`); `.vscode/` points the editor at it for format-on-save.
 
 ## On a phone
@@ -43,9 +43,9 @@ On the empty start screen, Sizzle's voice, the theme toggle and the QR code are 
 
 Sizzle follows the device's light/dark setting until the toggle on the start screen (next to the QR button) is used; after that the choice sticks on that device. The theme is a `data-theme` attribute on `<html>`, set before first paint by a small script in `index.html` and kept current by `src/lib/theme.ts`; the light palette is the `[data-theme='light']` block in `src/style.css`.
 
-### Christmas snow
+### Christmas theme
 
-From Christmas Eve to Boxing Day (24–26 December, by the device's date; it starts at midnight even mid-cook) gentle snow drifts behind everything in either theme. It's decoration only: no state colour changes, and it sits beneath the cards so it never covers a button. Under reduced motion there's no snow. On those days the Settings sheet has a "Christmas snow" switch; turning it off lasts for the rest of that Christmas and the snow is back the next year. The dates are `src/lib/christmas.ts` (pure, tested), the state `src/lib/festive.ts`, the flakes `src/components/ChristmasSnow.vue` (CSS only).
+From Christmas Eve to Boxing Day (24–26 December, by the device's date; it starts at midnight even mid-cook) gentle snow drifts behind everything in either theme and the sounds become their Christmas versions (each keeps its meaning). It's decoration only: no state colour changes, and it sits beneath the cards so it never covers a button. Under reduced motion there's no snow. On those days the Settings sheet has a "Christmas theme" switch for the snow and the sounds together; turning it off lasts for the rest of that Christmas and it's all back the next year. The dates are `src/lib/christmas.ts` (pure, tested), the state `src/lib/festive.ts`, the flakes `src/components/ChristmasSnow.vue` (CSS only), the sounds `public/christmas/` (chosen in `src/lib/audio.ts`).
 
 ## Making a timer, and alerts
 
@@ -73,6 +73,8 @@ The four files in `public/` can be swapped for any mp3 with the same name.
 | `Timer Start.mp3` | A timer starts counting (end of the wizard, a preset, Start on a prepped timer, adding time to a finished timer), and pressing Done on any pending card |
 | `Timer Complete.mp3` | Once, when a timer finishes |
 | `Notify.mp3` | When a flip alert appears or a synced dish is due to go on, then every 15 s while anything is waiting on you (one shared reminder, however many cards) |
+
+At Christmas (see below) the same four play from `public/christmas/` instead: a soft glockenspiel hit, a rising glockenspiel sparkle, "We wish you a merry Christmas" ending on a high twinkle, and two handbell strokes. They're synthesised from scratch by `scripts/christmas-sounds.py` (numpy + ffmpeg; the header says what was chosen and why), so change that and rerun it rather than editing the mp3s.
 
 Pending cards shimmer each time `Notify` or `Timer Complete` plays.
 
@@ -165,5 +167,6 @@ Sizzle's robot voice turns text into phonemes with **[eSpeak NG](https://github.
 
 - **Alba**, the voice itself, is a Piper model trained on the University of Edinburgh CSTR *Alba* dataset: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Credit: CSTR, University of Edinburgh; model by the Piper project.
 - **Whisper base.en**, the mic's speech-to-text model (downloaded on first use, not shipped in the repo): MIT, by OpenAI; ONNX conversion by Xenova / the transformers.js project.
-- **Sound effects** (`public/*.mp3`) are from [ZapSplat](https://www.zapsplat.com), used under the project owner's paid ZapSplat account. That licence is personal to the account holder: the files are *not* GPL-licensed and may not be reused or redistributed from here. If you reuse this project, replace them with sounds you have the rights to (any four mp3s with the same names work).
+- **Christmas sounds** (`public/christmas/*.mp3`) are this project's own, synthesised by `scripts/christmas-sounds.py` (no samples; the tune is the traditional, public-domain "We wish you a merry Christmas"), and are GPL-3.0-or-later like the rest.
+- **Sound effects** (`public/*.mp3`, not `public/christmas/`) are from [ZapSplat](https://www.zapsplat.com), used under the project owner's paid ZapSplat account. That licence is personal to the account holder: the files are *not* GPL-licensed and may not be reused or redistributed from here. If you reuse this project, replace them with sounds you have the rights to (any four mp3s with the same names work).
 - **Food icons** are [Fluent Emoji](https://github.com/microsoft/fluentui-emoji) © Microsoft, MIT (GPL-compatible).

@@ -1,11 +1,12 @@
-// Christmas snow: on by itself from Christmas Eve to Boxing Day (see christmas.ts), off
-// for the rest of this Christmas if the cook says so in Settings. Only decoration: no
-// state colour changes, nothing sits over a card.
+// The Christmas theme: snow behind everything and the Christmas sounds (public/christmas/,
+// see audio.ts). On by itself from Christmas Eve to Boxing Day (see christmas.ts), off for
+// the rest of this Christmas if the cook says so in Settings: one switch for both. Only
+// decoration: no state colour changes, nothing sits over a card, each sound keeps its meaning.
 
 import { computed, ref } from 'vue'
-import { isChristmas, snowFalls } from './christmas'
+import { festiveOn, isChristmas } from './christmas'
 
-const KEY = 'sizzle:snow-off' // the year the cook turned it off
+const KEY = 'sizzle:snow-off' // the year the cook turned it off (named before the sounds joined the snow)
 
 function savedOff(): number | null {
   try {
@@ -19,12 +20,12 @@ function savedOff(): number | null {
 const today = ref(new Date())
 const offInYear = ref(savedOff())
 
-/** It's Christmas: Settings offers the snow switch. */
+/** It's Christmas: Settings offers the switch. */
 export const christmas = computed(() => isChristmas(today.value))
-/** Snow is falling (unless reduced motion hides it: see ChristmasSnow.vue). */
-export const snowing = computed(() => snowFalls(today.value, offInYear.value))
+/** Snow falls (unless reduced motion hides it: see ChristmasSnow.vue) and the Christmas sounds play. */
+export const festive = computed(() => festiveOn(today.value, offInYear.value))
 
-export function setSnow(on: boolean): void {
+export function setFestive(on: boolean): void {
   offInYear.value = on ? null : today.value.getFullYear()
   try {
     if (offInYear.value) localStorage.setItem(KEY, String(offInYear.value))
@@ -34,7 +35,7 @@ export function setSnow(on: boolean): void {
   }
 }
 
-/** Keeps "today" current, so the snow starts (and stops) at midnight even mid-cook. */
+/** Keeps "today" current, so the theme starts (and stops) at midnight even mid-cook. */
 export function installFestive(): void {
   setInterval(() => {
     const now = new Date()
