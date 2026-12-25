@@ -3,13 +3,16 @@
 
 import { isNote, type Note, type StepRef } from './recipe'
 
-export type AlertKind = 'none' | 'half' | 'every'
+export type AlertKind = 'none' | 'half' | 'every' | 'at'
+export type AlertFrom = 'start' | 'end'
 
 export interface AlertPlan {
   kind: AlertKind
   everyMs: number // only used when kind === 'every'
   label: string // "Flip", "Stir"…
   pause: boolean // hold the countdown until the alert is acknowledged
+  atMs?: number // only when kind === 'at': once, this long…
+  from?: AlertFrom // …after the start, or before the end (which it then follows if time is added or taken)
 }
 
 export interface TimerAlert {
@@ -57,6 +60,10 @@ function alertTimes(durationMs: number, plan: AlertPlan): number[] {
     const times: number[] = []
     for (let at = plan.everyMs; at < durationMs; at += plan.everyMs) times.push(at)
     return times
+  }
+  if (plan.kind === 'at' && plan.atMs) {
+    const at = plan.from === 'end' ? durationMs - plan.atMs : plan.atMs
+    return at > 0 && at < durationMs ? [at] : []
   }
   return []
 }
@@ -199,6 +206,13 @@ export function resume(t: Timer, now: number): void {
   t.runningSince = now
 }
 
+/** The end has moved: an alert set before it moves along, or is due now if its moment is already behind. */
+function followEnd(t: Timer, elapsed: number): void {
+  const { kind, from, atMs } = t.plan
+  if (kind !== 'at' || from !== 'end' || !atMs) return
+  for (const a of t.alerts) if (a.state === 'pending') a.atMs = Math.max(elapsed, t.durationMs - atMs)
+}
+
 /**
  * Take cooking time off what's left. If that's all of it, the timer finishes now, through the
  * usual finish (the next advance() reports it, with its sound), even from paused: that's how a
@@ -208,6 +222,7 @@ export function removeTime(t: Timer, ms: number, now: number): void {
   if (t.finishedAt !== null || t.prepped) return
   const elapsed = elapsedMs(t, now)
   t.durationMs = Math.max(elapsed, t.durationMs - ms)
+  followEnd(t, elapsed)
   t.alerts = t.alerts.filter((a) => a.state !== 'pending' || a.atMs < t.durationMs)
   if (t.durationMs <= elapsed) {
     // Out of time: let advance() finish it now, paused or not.
@@ -226,6 +241,7 @@ export function addTime(t: Timer, ms: number, now: number): void {
     t.finishedAt = null
     t.runningSince = now
   }
+  followEnd(t, before)
   // Repeating alerts keep repeating through the added time.
   if (t.plan.kind === 'every') {
     const known = new Set(t.alerts.map((a) => a.atMs))

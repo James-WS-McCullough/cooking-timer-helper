@@ -34,8 +34,9 @@ export const STORAGE_KEY = 'sizzle:v1'
  *   1: timers + presets (no version field)
  *   2: + history; timers may carry prepped / sync fields; every timer and preset has a plan
  *   3: + notes, runs, recipes (chains of steps); a timer may carry a step ref
+ *   4: a plan may be kind 'at' (once, atMs from the start or the end); nothing older needs changing
  */
-export const CURRENT_VERSION = 3
+export const CURRENT_VERSION = 4
 
 type Loose = Record<string, unknown>
 
@@ -55,6 +56,7 @@ const MIGRATIONS: Record<number, (data: Loose) => void> = {
     data.runs = []
     data.recipes = []
   },
+  3: () => {},
 }
 
 const isRecord = (value: unknown): value is Loose =>

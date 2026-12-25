@@ -431,3 +431,51 @@ describe('removeTime (−30s)', () => {
     expect(p.durationMs).toBe(5 * MIN)
   })
 })
+
+describe('an alert at a set time', () => {
+  const at = (minutes: number, from: 'start' | 'end', pause = false) =>
+    ({ kind: 'at', everyMs: 0, atMs: minutes * MIN, from, label: 'Take out', pause }) as const
+  const times = (t: ReturnType<typeof createTimer>) => t.alerts.map((a) => a.atMs / MIN)
+
+  it('is counted from the start or the end, and must fall inside the timer', () => {
+    expect(times(createTimer('Beef', 60 * MIN, at(10, 'start'), T0))).toEqual([10])
+    expect(times(createTimer('Beef', 60 * MIN, at(10, 'end'), T0))).toEqual([50])
+    expect(times(createTimer('Beef', 10 * MIN, at(10, 'start'), T0))).toEqual([])
+    expect(times(createTimer('Beef', 10 * MIN, at(10, 'end'), T0))).toEqual([])
+  })
+
+  it('holds the clock only if asked to', () => {
+    const rests = createTimer('Beef', 60 * MIN, at(10, 'end'), T0)
+    expect(advance(rests, T0 + 50 * MIN)).toBe('alert')
+    expect(remainingMs(rests, T0 + 52 * MIN)).toBe(8 * MIN)
+    const holds = createTimer('Beef', 60 * MIN, at(10, 'end', true), T0)
+    advance(holds, T0 + 51 * MIN)
+    expect(remainingMs(holds, T0 + 55 * MIN)).toBe(10 * MIN)
+  })
+
+  it('set from the end, it follows the end when time is added or taken; from the start, it stays', () => {
+    const end = createTimer('Beef', 60 * MIN, at(10, 'end'), T0)
+    addTime(end, 5 * MIN, T0 + MIN)
+    expect(times(end)).toEqual([55])
+    removeTime(end, 15 * MIN, T0 + MIN)
+    expect(times(end)).toEqual([40])
+    const start = createTimer('Beef', 60 * MIN, at(10, 'start'), T0)
+    addTime(start, 5 * MIN, T0 + MIN)
+    expect(times(start)).toEqual([10])
+  })
+
+  it('goes off at once, without winding the clock back, if taking time off jumps past its moment', () => {
+    const t = createTimer('Beef', 60 * MIN, at(10, 'end', true), T0)
+    removeTime(t, 5 * MIN, T0 + 48 * MIN)
+    expect(advance(t, T0 + 48 * MIN)).toBe('alert')
+    expect(remainingMs(t, T0 + 48 * MIN)).toBe(7 * MIN)
+  })
+
+  it('does not go off again when time is added after it', () => {
+    const t = createTimer('Beef', 60 * MIN, at(10, 'end'), T0)
+    advance(t, T0 + 50 * MIN)
+    acknowledge(t, T0 + 50 * MIN)
+    addTime(t, 5 * MIN, T0 + 51 * MIN)
+    expect(advance(t, T0 + 56 * MIN)).toBeNull()
+  })
+})

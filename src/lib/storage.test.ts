@@ -96,6 +96,26 @@ describe('parseSaved', () => {
     expect(parseSaved(junk)).toMatchObject({ notes: [note], runs: [], recipes: [] })
   })
 
+  it('upgrades version 3 data as it is, and keeps an alert at a set time', () => {
+    const half = { kind: 'half' as const, everyMs: 0, label: 'Flip', pause: true }
+    const at = {
+      kind: 'at' as const,
+      everyMs: 0,
+      atMs: 10 * MIN,
+      from: 'end' as const,
+      label: 'Take out',
+      pause: false,
+    }
+    const presets = [
+      { id: 'a', name: 'Chips', durationMs: 20 * MIN, plan: half },
+      { id: 'b', name: 'Beef', durationMs: 60 * MIN, plan: at },
+    ]
+    const v3 = parseSaved(JSON.stringify({ version: 3, timers: [], presets: presets.slice(0, 1), history: {} }))
+    expect(v3).toMatchObject({ version: CURRENT_VERSION, presets: presets.slice(0, 1) })
+    const saved = { timers: [], notes: [], runs: [], recipes: [], presets, history: {} }
+    expect(parseSaved(serialise(saved)).presets).toEqual(presets)
+  })
+
   it('does not pretend to downgrade data from a newer version', () => {
     expect(parseSaved(JSON.stringify({ version: 99, timers: [], presets: [] })).version).toBe(99)
   })

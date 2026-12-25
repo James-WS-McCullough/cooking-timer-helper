@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useDialog } from '../lib/dialog'
-import { formatClock, formatDuration, formatSince } from '../lib/format'
+import { formatClock, formatDuration, formatSince, formatWhen } from '../lib/format'
 import {
   elapsedMs,
   firingAlert,
@@ -104,13 +104,17 @@ const hint = computed(() => {
   if (status.value === 'waiting')
     return props.timer.waitLeftMs != null ? 'Paused' : `then ${formatDuration(props.timer.durationMs)}`
   if (status.value === 'prepped') {
-    const { kind, label, everyMs } = props.timer.plan
+    const { kind, label, everyMs, atMs = 0, from = 'start' } = props.timer.plan
     if (kind === 'half') return `${label} halfway`
     if (kind === 'every') return `${label} every ${formatDuration(everyMs)}`
+    if (kind === 'at') return `${label} ${formatWhen(atMs, from)}`
     return 'Ready to start'
   }
   if (status.value === 'paused') return 'Paused'
-  if (status.value === 'held') return `Held after the ${(heldAlert(props.timer)?.label ?? 'flip').toLowerCase()}`
+  if (status.value === 'held') {
+    const did = (heldAlert(props.timer)?.label ?? 'flip').toLowerCase()
+    return did.includes(' ') ? 'Clock held' : `Held after the ${did}` // "after the take out" isn't English
+  }
   const next = nextAlert(props.timer)
   if (!next) return `of ${formatDuration(props.timer.durationMs)}`
   return `${next.label} in ${formatClock(next.atMs - elapsedMs(props.timer, props.now))}`

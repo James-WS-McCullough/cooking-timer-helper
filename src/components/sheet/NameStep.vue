@@ -50,6 +50,7 @@ function describe(p: Preset): string {
   const bits = [formatDuration(p.durationMs)]
   if (p.plan.kind === 'half') bits.push(`${p.plan.label} ½`)
   if (p.plan.kind === 'every') bits.push(`${p.plan.label} / ${formatDuration(p.plan.everyMs)}`)
+  if (p.plan.kind === 'at') bits.push(p.plan.label) // when, too, would be cut off: the pill is narrow
   return bits.join(' · ')
 }
 

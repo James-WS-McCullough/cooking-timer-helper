@@ -4,7 +4,7 @@ import { formatDuration } from '../../lib/format'
 import type { AlertKind } from '../../lib/timer'
 
 // Bell 2 · Alert details (skipped for None)
-defineProps<{ kind: AlertKind; pause: boolean }>()
+const props = defineProps<{ kind: AlertKind; pause: boolean; labels: readonly string[] }>()
 // The hold switch reports a toggle rather than a value: the editor needs to know the cook set it by hand.
 const emit = defineEmits<{ togglePause: []; other: [] }>()
 
@@ -15,7 +15,12 @@ const keepAsPreset = defineModel<boolean>('keepAsPreset', { required: true })
 
 const MIN = 60_000
 const INTERVALS = [1, 2, 3, 5]
-const LABELS = ['Flip', 'Stir', 'Check', 'Baste']
+
+const holdNote = computed(() => {
+  // At a set time the food may be coming off the heat for good: don't guess where it is.
+  if (props.kind === 'at') return props.pause ? 'Clock stops until you press Continue' : 'Clock keeps running'
+  return props.pause ? 'Clock stops while the food is out' : 'Clock keeps running — food stays on the heat'
+})
 
 const isOther = computed(() => !INTERVALS.some((m) => m * MIN === everyMs.value))
 </script>
@@ -42,8 +47,8 @@ const isOther = computed(() => !INTERVALS.some((m) => m * MIN === everyMs.value)
 
   <section>
     <h3>Remind me to</h3>
-    <div class="labels">
-      <button v-for="l in LABELS" :key="l" type="button" class="chip" :aria-pressed="label === l" @click="label = l">
+    <div class="labels" :class="{ six: labels.length > 4 }">
+      <button v-for="l in labels" :key="l" type="button" class="chip" :aria-pressed="label === l" @click="label = l">
         {{ l }}
       </button>
     </div>
@@ -52,7 +57,7 @@ const isOther = computed(() => !INTERVALS.some((m) => m * MIN === everyMs.value)
   <button type="button" class="switch-row" role="switch" :aria-checked="pause" @click="emit('togglePause')">
     <span>
       <strong>Hold timer until I confirm</strong>
-      <small>{{ pause ? 'Clock stops while the food is out' : 'Clock keeps running — food stays on the heat' }}</small>
+      <small>{{ holdNote }}</small>
     </span>
     <span class="switch" aria-hidden="true" />
   </button>
@@ -82,6 +87,10 @@ const isOther = computed(() => !INTERVALS.some((m) => m * MIN === everyMs.value)
   display: grid;
   grid-template-columns: repeat(4, 1fr);
   gap: 8px;
+}
+
+.labels.six {
+  grid-template-columns: repeat(3, 1fr);
 }
 
 .labels .chip {

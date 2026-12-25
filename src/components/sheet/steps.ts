@@ -15,9 +15,10 @@ export function useSteps<S extends string>(steps: readonly [S, ...S[]]) {
     step.value = next
   }
 
-  function back() {
+  /** One step back, or to a given one when the way here depended on a choice. */
+  function back(to?: S) {
     direction.value = 'back'
-    step.value = steps[Math.max(0, steps.indexOf(step.value) - 1)] ?? steps[0]
+    step.value = to ?? steps[Math.max(0, steps.indexOf(step.value) - 1)] ?? steps[0]
   }
 
   return { step, direction, go, back }

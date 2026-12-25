@@ -113,6 +113,16 @@ describe("Sizzle's lines", () => {
     }
   })
 
+  it('never uses a two-word verb as a noun', () => {
+    for (const name of ['Beef', 'Boil water', '']) {
+      for (const random of everyChoice()) {
+        const said = alertPhrase(named(name), 'Take out', random)
+        expect(said).toMatch(/take out/i)
+        expect(said).not.toMatch(/(a|quick) take out|take out time/i)
+      }
+    }
+  })
+
   it('keeps every line short enough to take in over a sizzling pan', () => {
     for (const [pool, lines] of Object.entries(LINES)) {
       for (const l of lines) {

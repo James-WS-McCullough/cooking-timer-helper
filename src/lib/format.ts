@@ -26,6 +26,9 @@ export function formatDuration(ms: number): string {
   return parts.join(' ') || '0 s'
 }
 
+/** When a one-off alert goes off: "10 min from the end". */
+export const formatWhen = (ms: number, from: 'start' | 'end') => `${formatDuration(ms)} from the ${from}`
+
 /**
  * Typed names are usually dashed off in lowercase. If there isn't a single
  * capital in it, give it one at the front ("garlic bread" → "Garlic bread");

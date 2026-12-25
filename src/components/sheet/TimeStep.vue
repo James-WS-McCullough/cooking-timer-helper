@@ -4,6 +4,7 @@ import { formatDuration } from '../../lib/format'
 import { recentTimes } from '../../lib/history'
 import { state } from '../../store'
 import FoodIcon from '../FoodIcon.vue'
+import MinuteTiles from './MinuteTiles.vue'
 
 // "How long?": tapping a number starts (or preps) the timer, so it's reported
 // straight away. Anything else is typed on the next screen (KeypadStep.vue).
@@ -11,12 +12,6 @@ const props = defineProps<{ name: string }>()
 const emit = defineEmits<{ start: [ms: number]; other: [] }>()
 
 const keepAsPreset = defineModel<boolean>('keepAsPreset', { required: true })
-
-const MIN = 60_000
-// Two groups rather than one wall of tiles: every minute up to ten (a complete run
-// is quicker to scan than one with gaps), then the usual longer cooks on their own row.
-const SHORTER = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
-const LONGER = [12, 15, 20, 25, 30]
 
 // What this name was timed for last time(s): usually exactly what's wanted again.
 const lastTimes = computed(() => recentTimes(state.history, props.name))
@@ -38,25 +33,7 @@ const lastTimes = computed(() => recentTimes(state.history, props.name))
     </div>
   </section>
 
-  <section>
-    <h3>Shorter</h3>
-    <div class="times">
-      <button v-for="m in SHORTER" :key="m" type="button" class="chip big-num" @click="emit('start', m * MIN)">{{ m }}</button>
-    </div>
-  </section>
-
-  <section>
-    <h3>Longer</h3>
-    <div class="times longer">
-      <button v-for="m in LONGER" :key="m" type="button" class="chip big-num" @click="emit('start', m * MIN)">{{ m }}</button>
-    </div>
-  </section>
-  <button type="button" class="chip other" @click="emit('other')">
-    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor">
-      <template v-for="y in [5, 12, 19]" :key="y"><circle v-for="x in [5, 12, 19]" :key="x" :cx="x" :cy="y" r="2.2" /></template>
-    </svg>
-    Other time
-  </button>
+  <MinuteTiles @pick="emit('start', $event)" @other="emit('other')" />
   <button type="button" class="switch-row" role="switch" :aria-checked="keepAsPreset" @click="keepAsPreset = !keepAsPreset">
     <span>
       <strong>Save as preset</strong>
@@ -67,12 +44,6 @@ const lastTimes = computed(() => recentTimes(state.history, props.name))
 </template>
 
 <style scoped>
-.times {
-  display: grid;
-  grid-template-columns: repeat(5, 1fr);
-  gap: 8px;
-}
-
 /* One tap to repeat last time: the widest, most obvious thing on the screen. */
 .last-times {
   display: flex;
@@ -104,13 +75,5 @@ const lastTimes = computed(() => recentTimes(state.history, props.name))
 
 .chip.last-time:not(:first-child) svg {
   display: none;
-}
-
-.chip.other {
-  display: flex;
-  flex-shrink: 0;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
 }
 </style>

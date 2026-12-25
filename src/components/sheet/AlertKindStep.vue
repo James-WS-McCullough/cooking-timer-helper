@@ -26,6 +26,10 @@ const emit = defineEmits<{ pick: [kind: AlertKind] }>()
       <strong>Every…</strong>
       <span>Repeats through the cook, like flipping every 2 minutes</span>
     </button>
+    <button type="button" class="option" :aria-pressed="kind === 'at'" @click="emit('pick', 'at')">
+      <strong>At a set time…</strong>
+      <span>Once, like taking it out to rest 10 minutes from the end</span>
+    </button>
   </div>
 </template>
 
