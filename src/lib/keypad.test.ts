@@ -28,17 +28,37 @@ describe('the time keypad', () => {
     expect(typed('1', '2', '3', '0', '9').digits).toBe('1230')
   })
 
-  it('adds and removes half a minute', () => {
-    expect(entryText(typed('half'))).toBe('30s')
-    expect(entryMs(typed('half'))).toBe(30_000)
-    expect(entryText(typed('1', 'half'))).toBe('1m30s')
-    expect(entryMs(typed('1', 'half'))).toBe(90_000)
-    expect(typed('1', 'half', 'half')).toEqual(typed('1'))
+  it('with nothing typed, seconds fill first, then minutes, then hours', () => {
+    expect(entryText(typed('seconds'))).toBe('0m00s')
+    expect(entryMs(typed('seconds'))).toBe(0)
+    expect(typed('seconds', '0')).toEqual(typed('seconds'))
+    expect(entryText(typed('seconds', '4', '5'))).toBe('0m45s')
+    expect(entryMs(typed('seconds', '4', '5'))).toBe(45_000)
+    expect(entryText(typed('seconds', '1', '3', '0'))).toBe('1m30s')
+    expect(entryMs(typed('seconds', '1', '3', '0'))).toBe(90_000)
+    expect(entryText(typed('seconds', '1', '2', '3', '4', '5', '6', '7'))).toBe('12h34m56s')
   })
 
-  it('deletes the half minute first, then digit by digit, and stops at nothing', () => {
-    expect(entryText(typed('1', '2', '5', 'half', 'delete'))).toBe('1h25m')
+  it('switching seconds on keeps what is typed and fills only the seconds', () => {
+    expect(entryText(typed('1', '2', 'seconds'))).toBe('12m00s')
+    expect(entryText(typed('1', '2', 'seconds', '3'))).toBe('12m03s')
+    expect(entryText(typed('1', '2', 'seconds', '3', '0', '9'))).toBe('12m30s')
+    expect(entryText(typed('1', '2', 'seconds', '0', '5'))).toBe('12m05s')
+    expect(entryText(typed('1', '2', '5', 'seconds', '3', '0'))).toBe('1h25m30s')
+    expect(entryMs(typed('1', '2', '5', 'seconds', '3', '0'))).toBe(85 * MIN + 30_000)
+  })
+
+  it('switching back to minutes drops the seconds and keeps the rest', () => {
+    expect(typed('1', '2', 'seconds', '3', '0', 'seconds')).toEqual(typed('1', '2'))
+    expect(typed('1', '2', 'seconds', 'seconds')).toEqual(typed('1', '2'))
+    expect(typed('seconds', '1', '3', '0', 'seconds')).toEqual(typed('1'))
+    expect(typed('seconds', '4', '5', 'seconds')).toEqual(EMPTY)
+  })
+
+  it('deletes digit by digit, seconds before minutes, and stops at nothing', () => {
     expect(entryText(typed('1', '2', '5', 'delete'))).toBe('12m')
+    expect(entryText(typed('1', '2', 'seconds', '3', 'delete'))).toBe('12m00s')
+    expect(entryText(typed('1', '2', 'seconds', '3', 'delete', 'delete'))).toBe('1m00s')
     expect(typed('1', 'delete', 'delete')).toEqual(EMPTY)
   })
 })

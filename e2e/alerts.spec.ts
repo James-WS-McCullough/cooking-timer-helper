@@ -47,7 +47,8 @@ test('a repeating alert keeps counting, and must fit inside the timer', async ({
 
   // A typed interval lands back on the details, shown on the Other tile...
   await sheet(page).getByRole('button', { name: 'Delete' }).click()
-  await sheet(page).getByRole('button', { name: '+30s' }).click()
+  await sheet(page).getByRole('button', { name: 'Use seconds' }).click()
+  await page.keyboard.type('30')
   await sheet(page).getByRole('button', { name: 'Every 2 min 30 s' }).click()
   await expect(sheet(page).getByRole('button', { name: '2 min 30 s' })).toHaveAttribute('aria-pressed', 'true')
   // ...until a tile is picked instead.

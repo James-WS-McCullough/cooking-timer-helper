@@ -19,7 +19,7 @@ onMounted(() => display.value?.focus({ preventScroll: true }))
 <template>
   <div class="reading">
     <output ref="display" class="display tabular" :class="{ empty: !entryMs(entry), bad: problem }" tabindex="-1">
-      <span aria-hidden="true">{{ entryText(entry) }}</span>
+      <span aria-hidden="true"><span v-for="(part, i) in entryText(entry).match(/\d+|[hms]/g)" :key="i" :class="{ unit: /[hms]/.test(part) }">{{ part }}</span></span>
       <span class="sr-only">{{ formatDuration(entryMs(entry)) }}</span>
     </output>
     <!-- Always takes its line, so the keys don't shift under a finger when it has something to say -->
@@ -29,7 +29,9 @@ onMounted(() => display.value?.focus({ preventScroll: true }))
   <!-- A pressed key doesn't take focus, for the same reason as above -->
   <div class="keys" role="group" aria-label="Keypad" @mousedown.prevent>
     <button v-for="d in DIGITS" :key="d" type="button" class="chip key" @click="emit('tap', d)">{{ d }}</button>
-    <button type="button" class="chip key small" :aria-pressed="entry.half" @click="emit('tap', 'half')">+30s</button>
+    <button type="button" class="chip key small" @click="emit('tap', 'seconds')">
+      {{ entry.seconds === null ? 'Use seconds' : 'Use minutes' }}
+    </button>
     <button type="button" class="chip key" @click="emit('tap', '0')">0</button>
     <button type="button" class="chip key" aria-label="Delete" @click="emit('tap', 'delete')">
       <svg viewBox="0 0 24 24" width="28" height="28" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -52,6 +54,18 @@ onMounted(() => display.value?.focus({ preventScroll: true }))
   font-size: 2.8rem;
   font-weight: 800;
   line-height: 1.2;
+}
+
+/* The letters step back so the numbers read first. */
+.unit {
+  margin: 0 0.3em 0 0.08em;
+  color: var(--text-dim);
+  font-size: 0.5em;
+  font-weight: 600;
+}
+
+.unit:last-child {
+  margin-right: 0;
 }
 
 .display.empty {
@@ -85,6 +99,8 @@ onMounted(() => display.value?.focus({ preventScroll: true }))
 }
 
 .key.small {
-  font-size: 1.15rem;
+  padding: 0 8px;
+  font-size: 1rem;
+  line-height: 1.2;
 }
 </style>
