@@ -27,27 +27,6 @@ export function formatDuration(ms: number): string {
 }
 
 /**
- * Parse what someone types into a minutes box:
- * "12" → 12 min, "1.5" → 1 min 30 s, "1:30" → 1 min 30 s, "1:05:00" → 1 h 5 min.
- * Returns null if it isn't a usable duration.
- */
-export function parseDuration(text: string): number | null {
-  const raw = text.trim().replace(',', '.')
-  if (!raw) return null
-  let seconds: number
-  if (raw.includes(':')) {
-    const parts = raw.split(':')
-    if (parts.length > 3 || parts.some((p) => !/^\d+$/.test(p))) return null
-    seconds = parts.reduce((acc, p) => acc * 60 + Number(p), 0)
-  } else {
-    if (!/^\d*\.?\d+$/.test(raw)) return null
-    seconds = Math.round(Number(raw) * 60)
-  }
-  const MAX = 24 * 3600
-  return seconds > 0 && seconds <= MAX ? seconds * 1000 : null
-}
-
-/**
  * Typed names are usually dashed off in lowercase. If there isn't a single
  * capital in it, give it one at the front ("garlic bread" → "Garlic bread");
  * anything the cook capitalised themselves ("BBQ ribs", "mac n Cheese") is left alone.

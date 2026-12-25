@@ -1,24 +1,23 @@
 <script setup lang="ts">
+import { computed } from 'vue'
+import { formatDuration } from '../../lib/format'
 import type { AlertKind } from '../../lib/timer'
 
 // Bell 2 · Alert details (skipped for None)
-defineProps<{ kind: AlertKind; pause: boolean; invalid?: boolean }>()
+defineProps<{ kind: AlertKind; pause: boolean }>()
 // The hold switch reports a toggle rather than a value: the editor needs to know the cook set it by hand.
-const emit = defineEmits<{ togglePause: [] }>()
+const emit = defineEmits<{ togglePause: []; other: [] }>()
 
-// How often: one of the tiles, or whatever's typed in the box (which wins while it has anything in it).
-const pickedEvery = defineModel<number | null>('pickedEvery', { required: true })
-const customEvery = defineModel<string>('customEvery', { required: true })
+// How often: one of the tiles, or a time from the keypad, which Other then shows.
+const everyMs = defineModel<number>('everyMs', { required: true })
 const label = defineModel<string>('label', { required: true })
 const keepAsPreset = defineModel<boolean>('keepAsPreset', { required: true })
 
+const MIN = 60_000
 const INTERVALS = [1, 2, 3, 5]
 const LABELS = ['Flip', 'Stir', 'Check', 'Baste']
 
-function pickEvery(min: number) {
-  pickedEvery.value = min
-  customEvery.value = ''
-}
+const isOther = computed(() => !INTERVALS.some((m) => m * MIN === everyMs.value))
 </script>
 
 <template>
@@ -30,21 +29,14 @@ function pickEvery(min: number) {
         :key="m"
         type="button"
         class="chip big-num"
-        :aria-pressed="!customEvery && pickedEvery === m"
-        @click="pickEvery(m)"
+        :aria-pressed="everyMs === m * MIN"
+        @click="everyMs = m * MIN"
       >
         {{ m }}
       </button>
-      <input
-        v-model="customEvery"
-        class="field every-field"
-        :aria-invalid="invalid || undefined"
-        :aria-describedby="invalid ? 'every-problem' : undefined"
-        inputmode="decimal"
-        autocomplete="off"
-        placeholder="other"
-        aria-label="Custom interval in minutes"
-      />
+      <button type="button" class="chip other" :aria-pressed="isOther" @click="emit('other')">
+        {{ isOther ? formatDuration(everyMs) : 'Other' }}
+      </button>
     </div>
   </section>
 
@@ -81,10 +73,9 @@ function pickEvery(min: number) {
   gap: 8px;
 }
 
-.every-field {
+.chip.other {
   min-height: 60px;
-  padding: 0 8px;
-  text-align: center;
+  padding: 0 4px;
 }
 
 .labels {
@@ -95,12 +86,5 @@ function pickEvery(min: number) {
 
 .labels .chip {
   padding: 0 4px;
-}
-
-/* Small phones: tighten up so every step still fits without scrolling. */
-@media (max-height: 700px) {
-  .every-field {
-    min-height: 60px;
-  }
 }
 </style>

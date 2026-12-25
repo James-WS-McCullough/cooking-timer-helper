@@ -10,6 +10,8 @@ interface Open {
   close: () => void
   /** Where focus lands: the panel itself (its name is read, nothing pops up) or its first control. */
   focus: 'panel' | 'first'
+  /** Keys that aren't the dialog's own (Escape, Tab), wherever focus is. */
+  onKey: ((e: KeyboardEvent) => void) | undefined
   /** The dialog's world: nothing outside it is made inert. Defaults to the whole document. */
   within: HTMLElement | undefined
   opener: Element | null
@@ -61,7 +63,10 @@ function onKey(e: KeyboardEvent): void {
     top.close()
     return
   }
-  if (e.key !== 'Tab') return
+  if (e.key !== 'Tab') {
+    top.onKey?.(e)
+    return
+  }
   const items = focusables(top.panel)
   if (!items.length) {
     e.preventDefault()
@@ -108,11 +113,17 @@ function hide(d: Open): void {
  * the dialog is only "up" while that's true (a dialog that is v-if'd in and out doesn't
  * need it). `within` limits what goes inert: a confirm that covers one card only.
  * `focus: 'first'` lands on the first control instead of the panel (a one-button confirm).
+ * `onKey` gets every other key while this dialog is the topmost, even if nothing in it has focus.
  */
 export function useDialog(
   panel: Ref<HTMLElement | undefined>,
   close: () => void,
-  options: { when?: Ref<boolean>; within?: Ref<HTMLElement | undefined>; focus?: 'panel' | 'first' } = {},
+  options: {
+    when?: Ref<boolean>
+    within?: Ref<HTMLElement | undefined>
+    focus?: 'panel' | 'first'
+    onKey?: (e: KeyboardEvent) => void
+  } = {},
 ): void {
   let current: Open | undefined
 
@@ -122,6 +133,7 @@ export function useDialog(
       panel: panel.value,
       close,
       focus: options.focus ?? 'panel',
+      onKey: options.onKey,
       within: options.within?.value,
       opener: document.activeElement,
       inerted: [],

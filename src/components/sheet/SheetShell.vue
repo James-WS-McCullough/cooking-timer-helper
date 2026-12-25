@@ -18,7 +18,7 @@ const props = defineProps<{
   /** The step wants every pixel (searching): no header or title, and edge to edge if the visible area is short. */
   immersive?: boolean
 }>()
-const emit = defineEmits<{ close: []; back: []; submit: [] }>()
+const emit = defineEmits<{ close: []; back: []; submit: []; key: [e: KeyboardEvent] }>()
 
 // On phones the on-screen keyboard covers the bottom of the page without resizing
 // it, which would bury most of the sheet. Track the area that's actually visible
@@ -29,7 +29,7 @@ const emit = defineEmits<{ close: []; back: []; submit: [] }>()
 // visible area, edge to edge, and results flow in columns instead of one list.
 const scrim = ref<HTMLElement>()
 const sheet = ref<HTMLElement>()
-useDialog(sheet, () => emit('close'))
+useDialog(sheet, () => emit('close'), { onKey: (e) => emit('key', e) })
 const shortView = ref(false)
 const compact = computed(() => props.immersive && shortView.value)
 

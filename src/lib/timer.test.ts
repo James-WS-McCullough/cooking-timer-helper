@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatClock, formatDuration, parseDuration, tidyName } from './format'
+import { formatClock, formatDuration, tidyName } from './format'
 import {
   type AlertPlan,
   acknowledge,
@@ -355,16 +355,6 @@ describe('format', () => {
     expect(tidyName('élan')).toBe('Élan')
     expect(tidyName('2 eggs')).toBe('2 eggs')
     expect(tidyName('')).toBe('')
-  })
-
-  it('parses typed durations', () => {
-    expect(parseDuration('12')).toBe(12 * MIN)
-    expect(parseDuration('1.5')).toBe(90_000)
-    expect(parseDuration('1:30')).toBe(90_000)
-    expect(parseDuration('1:05:00')).toBe(65 * MIN)
-    expect(parseDuration('abc')).toBeNull()
-    expect(parseDuration('0')).toBeNull()
-    expect(parseDuration('')).toBeNull()
   })
 })
 

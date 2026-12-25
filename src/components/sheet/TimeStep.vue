@@ -6,12 +6,10 @@ import { state } from '../../store'
 import FoodIcon from '../FoodIcon.vue'
 
 // "How long?": tapping a number starts (or preps) the timer, so it's reported
-// straight away. A typed time is the exception: the wizard checks it and offers a
-// button for it.
-const props = defineProps<{ name: string; invalid?: boolean }>()
-const emit = defineEmits<{ start: [ms: number] }>()
+// straight away. Anything else is typed on the next screen (KeypadStep.vue).
+const props = defineProps<{ name: string }>()
+const emit = defineEmits<{ start: [ms: number]; other: [] }>()
 
-const customTime = defineModel<string>('customTime', { required: true })
 const keepAsPreset = defineModel<boolean>('keepAsPreset', { required: true })
 
 const MIN = 60_000
@@ -53,18 +51,12 @@ const lastTimes = computed(() => recentTimes(state.history, props.name))
       <button v-for="m in LONGER" :key="m" type="button" class="chip big-num" @click="emit('start', m * MIN)">{{ m }}</button>
     </div>
   </section>
-  <input
-    v-model="customTime"
-    class="field"
-    :class="{ bad: invalid }"
-    :aria-invalid="invalid || undefined"
-    :aria-describedby="invalid ? 'time-problem' : undefined"
-    inputmode="decimal"
-    autocomplete="off"
-    enterkeyhint="go"
-    placeholder="Other minutes: 45, 1.5 or 1:30"
-    aria-label="Custom time in minutes"
-  />
+  <button type="button" class="chip other" @click="emit('other')">
+    <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="currentColor">
+      <template v-for="y in [5, 12, 19]" :key="y"><circle v-for="x in [5, 12, 19]" :key="x" :cx="x" :cy="y" r="2.2" /></template>
+    </svg>
+    Other time
+  </button>
   <button type="button" class="switch-row" role="switch" :aria-checked="keepAsPreset" @click="keepAsPreset = !keepAsPreset">
     <span>
       <strong>Save as preset</strong>
@@ -114,7 +106,11 @@ const lastTimes = computed(() => recentTimes(state.history, props.name))
   display: none;
 }
 
-.field.bad {
-  border-color: var(--danger);
+.chip.other {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
 }
 </style>

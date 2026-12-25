@@ -102,3 +102,78 @@ test('a saved preset starts in one tap and can be deleted in edit mode', async (
   await sheet(page).getByRole('button', { name: 'Delete preset Rice' }).click()
   await expect(sheet(page).getByText(/Presets ·/)).toBeHidden()
 })
+
+test('Other time opens a keypad that fills minutes, then hours', async ({ page }) => {
+  await page.getByRole('button', { name: 'New timer' }).click()
+  await sheet(page).getByRole('button', { name: 'Potatoes', exact: true }).click()
+  await sheet(page).getByRole('button', { name: 'Other time' }).click()
+  const display = sheet(page).getByRole('status')
+  const start = sheet(page).getByRole('button', { name: /^Start/ })
+  await expect(display).toContainText('0m')
+  await expect(start).toBeDisabled()
+  await expect(sheet(page).locator('input')).toHaveCount(0) // nothing to bring the system keyboard up
+  for (const [key, reads] of [
+    ['1', '1m'],
+    ['2', '12m'],
+    ['5', '1h25m'],
+    ['Delete', '12m'],
+    ['5', '1h25m'],
+  ] as const) {
+    await sheet(page).getByRole('button', { name: key, exact: true }).click()
+    await expect(display.locator('[aria-hidden]')).toHaveText(reads)
+  }
+  await expect(start).toHaveText('Start 1:25:00')
+  await start.click()
+  await expect(card(page, 'Potatoes').getByRole('timer')).toHaveText(/1:25:00|1:24:5\d/)
+})
+
+test('a real keyboard types the time straight from the tiles, and Enter starts it', async ({ page }) => {
+  await page.getByRole('button', { name: 'New timer' }).click()
+  await sheet(page).getByRole('button', { name: 'Potatoes', exact: true }).click()
+  await expect(sheet(page).getByRole('button', { name: 'Other time' })).toBeVisible()
+  await page.keyboard.type('46')
+  const display = sheet(page).getByRole('status').locator('[aria-hidden]')
+  await expect(display).toHaveText('46m')
+  await page.keyboard.press('Backspace')
+  // A key tapped by hand must not catch the Enter that follows.
+  await sheet(page).getByRole('button', { name: '5', exact: true }).click()
+  await expect(display).toHaveText('45m')
+  await page.keyboard.press('Enter')
+  await expect(sheet(page)).toBeHidden()
+  await expect(card(page, 'Potatoes').getByRole('timer')).toHaveText(/45:00|44:5\d/)
+})
+
+test('the keypad stops at 24 hours, and keeps its digits through a trip back', async ({ page }) => {
+  await page.getByRole('button', { name: 'New timer' }).click()
+  await sheet(page).getByRole('button', { name: 'Potatoes', exact: true }).click()
+  await sheet(page).getByRole('button', { name: 'Other time' }).click()
+  await page.keyboard.type('2500')
+  await expect(sheet(page).getByRole('alert')).toHaveText('24 hours at most')
+  await expect(sheet(page).getByRole('button', { name: /^Start/ })).toBeDisabled()
+  await page.keyboard.press('Backspace')
+  await sheet(page).getByRole('button', { name: 'Back', exact: true }).click()
+  await sheet(page)
+    .getByRole('switch', { name: /Save as preset/ })
+    .click()
+  await sheet(page).getByRole('button', { name: 'Other time' }).click()
+  await sheet(page).getByRole('button', { name: 'Start 2:50:00' }).click()
+  await page.getByRole('button', { name: 'New timer' }).click()
+  await expect(sheet(page).getByRole('button', { name: /Potatoes\s*2 h 50 min/ })).toBeVisible()
+})
+
+for (const [device, width, height] of [
+  ['an iPhone SE', 375, 667],
+  ['a landscape iPad mini', 1133, 744],
+] as const) {
+  test(`the keypad fits ${device} without scrolling`, async ({ page }) => {
+    await page.setViewportSize({ width, height })
+    await page.getByRole('button', { name: 'New timer' }).click()
+    await sheet(page).getByRole('button', { name: 'Potatoes', exact: true }).click()
+    await sheet(page).getByRole('button', { name: 'Other time' }).click()
+    await expect(sheet(page).getByRole('group', { name: 'Keypad' })).toBeVisible()
+    const spare = await sheet(page)
+      .locator('.body')
+      .evaluate((el) => el.clientHeight - el.scrollHeight)
+    expect(spare).toBe(0)
+  })
+}
