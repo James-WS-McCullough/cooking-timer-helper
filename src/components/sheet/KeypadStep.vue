@@ -29,8 +29,13 @@ onMounted(() => display.value?.focus({ preventScroll: true }))
   <!-- A pressed key doesn't take focus, for the same reason as above -->
   <div class="keys" role="group" aria-label="Keypad" @mousedown.prevent>
     <button v-for="d in DIGITS" :key="d" type="button" class="chip key" @click="emit('tap', d)">{{ d }}</button>
-    <button type="button" class="chip key small" @click="emit('tap', 'seconds')">
-      {{ entry.seconds === null ? 'Use seconds' : 'Use minutes' }}
+    <button
+      type="button"
+      class="chip key"
+      :aria-label="entry.seconds === null ? 'Use seconds' : 'Use minutes'"
+      @click="emit('tap', 'seconds')"
+    >
+      {{ entry.seconds === null ? '+s' : '−s' }}
     </button>
     <button type="button" class="chip key" @click="emit('tap', '0')">0</button>
     <button type="button" class="chip key" aria-label="Delete" @click="emit('tap', 'delete')">
@@ -96,11 +101,5 @@ onMounted(() => display.value?.focus({ preventScroll: true }))
   place-items: center;
   font-size: 1.6rem;
   font-weight: 700;
-}
-
-.key.small {
-  padding: 0 8px;
-  font-size: 1rem;
-  line-height: 1.2;
 }
 </style>
