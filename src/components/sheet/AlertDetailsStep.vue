@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { formatDuration } from '../../lib/format'
 import type { AlertKind } from '../../lib/timer'
 
-// Bell 2 · Alert details (skipped for None)
+// Bell 2 · Alert details (what to say, and whether to hold the clock)
 const props = defineProps<{ kind: AlertKind; pause: boolean }>()
 // The hold switch reports a toggle rather than a value: the editor needs to know the cook set it by hand.
 const emit = defineEmits<{ togglePause: []; other: []; write: [] }>()
@@ -80,7 +80,7 @@ const isOther = computed(() => !INTERVALS.some((m) => m * MIN === everyMs.value)
   <button type="button" class="switch-row" role="switch" :aria-checked="keepAsPreset" @click="keepAsPreset = !keepAsPreset">
     <span>
       <strong>Save as preset</strong>
-      <small>Keeps this name, time and alert for a one-tap start</small>
+      <small>Keeps this name, time and alerts for a one-tap start</small>
     </span>
     <span class="switch" aria-hidden="true" />
   </button>

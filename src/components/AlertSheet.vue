@@ -1,11 +1,12 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
 import { formatDuration, formatWhen, tidyName } from '../lib/format'
-import { type AlertFrom, type AlertKind, type AlertPlan, elapsedMs, NO_ALERTS, type Timer } from '../lib/timer'
-import { setTimerPlan, state, upsertPreset } from '../store'
+import { type AlertFrom, type AlertKind, type AlertPlan, elapsedMs, type Timer, uid } from '../lib/timer'
+import { setTimerPlans, state, upsertPreset } from '../store'
 import FoodIcon from './FoodIcon.vue'
 import AlertDetailsStep from './sheet/AlertDetailsStep.vue'
 import AlertKindStep from './sheet/AlertKindStep.vue'
+import AlertListStep from './sheet/AlertListStep.vue'
 import AlertWhenStep from './sheet/AlertWhenStep.vue'
 import KeypadStep from './sheet/KeypadStep.vue'
 import OwnWordsStep from './sheet/OwnWordsStep.vue'
@@ -13,7 +14,9 @@ import SheetShell from './sheet/SheetShell.vue'
 import { useSteps } from './sheet/steps'
 import { digitOf, useTimeEntry } from './sheet/timeEntry'
 
-// Editing the mid-way alerts of a timer that already exists (the bell on its card):
+// The mid-way alerts of a timer that already exists (the bell on its card). The first one is
+// made straight away; after that the bell opens the list of them, to add to, change or remove.
+// Making or changing one:
 // which kind → (when, for one at a set time) → its details, with the keypad for a time that isn't a tile and a text box for the cook's own words. A prepped timer's sheet wears the prep colour, like its card.
 const props = defineProps<{ timer: Timer }>()
 const emit = defineEmits<{ close: [] }>()
@@ -21,8 +24,9 @@ const emit = defineEmits<{ close: [] }>()
 const MIN = 60_000
 
 // One decision per screen, and most taps move forward on their own.
-const STEPS = ['alerts', 'when', 'details', 'keypad', 'words'] as const
+const STEPS = ['list', 'alerts', 'when', 'details', 'keypad', 'words'] as const
 const TITLES: Record<(typeof STEPS)[number], string> = {
+  list: 'Alerts',
   alerts: 'Alerts along the way?',
   when: 'When?',
   details: 'Alert details',
@@ -31,19 +35,45 @@ const TITLES: Record<(typeof STEPS)[number], string> = {
 }
 const { step, direction, go, back } = useSteps(STEPS)
 
-const current = props.timer.plan ?? NO_ALERTS
-const kind = ref<AlertKind>(current.kind)
-const label = ref(current.label)
-const own = ref(current.own ?? false)
+/** The timer came with alerts: the sheet is about the list, and comes back to it. */
+const listed = props.timer.plans.length > 0
+step.value = listed ? 'list' : 'alerts'
+
+// ---- The alert being made or changed ----
+const editing = ref<string | null>(null)
+const kind = ref<AlertKind | null>(null)
+const label = ref('Flip')
+const own = ref(false)
+const everyMs = ref(2 * MIN)
+const atMs = ref<number | null>(null)
+const from = ref<AlertFrom>('start')
+const pause = ref(false)
+let pauseTouched = false
+const keepAsPreset = ref(false)
+
+function begin(p?: AlertPlan) {
+  editing.value = p?.id ?? null
+  kind.value = p?.kind ?? null
+  label.value = p?.label ?? 'Flip'
+  own.value = p?.own ?? false
+  everyMs.value = p?.kind === 'every' ? p.everyMs : 2 * MIN
+  atMs.value = p?.atMs ?? null
+  from.value = p?.from ?? 'start'
+  pause.value = p?.pause ?? false
+  pauseTouched = !!p
+  keepAsPreset.value = false
+  go('alerts')
+}
 
 // The screens this kind of alert goes through. The keypad (off the one that asks for a time)
 // and the text box (off the details) are detours, whose dots only show once there.
 const path = computed<(typeof STEPS)[number][]>(() => {
   const keypad = step.value === 'keypad' ? (['keypad'] as const) : []
   const words = step.value === 'words' ? (['words'] as const) : []
+  const list = listed ? (['list'] as const) : []
   return kind.value === 'at'
-    ? ['alerts', 'when', ...keypad, 'details', ...words]
-    : ['alerts', 'details', ...keypad, ...words]
+    ? [...list, 'alerts', 'when', ...keypad, 'details', ...words]
+    : [...list, 'alerts', 'details', ...keypad, ...words]
 })
 const goBack = () => back(path.value[path.value.indexOf(step.value) - 1])
 
@@ -52,14 +82,9 @@ function write() {
   draft.value = own.value ? label.value : ''
   go('words')
 }
-const everyMs = ref(current.kind === 'every' ? current.everyMs : 2 * MIN)
-const keepAsPreset = ref(false)
-
 // A single flip usually means the tray is out of the oven (hold the clock);
 // repeated flips happen in a pan that's still on the heat (keep counting).
 // Follow that default until the cook sets it by hand.
-const pause = ref(current.pause)
-let pauseTouched = current.kind !== 'none'
 function togglePause() {
   pauseTouched = true
   pause.value = !pause.value
@@ -72,8 +97,7 @@ function pickKind(k: AlertKind) {
   if (k === 'half' && pastHalfway.value) return
   kind.value = k
   if (!pauseTouched) pause.value = k === 'half'
-  if (k === 'none') applyAlerts()
-  else go(k === 'at' ? 'when' : 'details')
+  go(k === 'at' ? 'when' : 'details')
 }
 
 /** An interval has to come round before the timer ends. */
@@ -83,9 +107,6 @@ function tooLong(ms: number) {
 }
 
 // ---- At a set time ----
-const atMs = ref<number | null>(current.kind === 'at' ? (current.atMs ?? null) : null)
-const from = ref<AlertFrom>(current.from ?? 'start')
-
 /** Its moment has to be inside the timer and still to come. */
 function atProblem(ms: number) {
   const total = props.timer.durationMs
@@ -109,21 +130,30 @@ const detailsProblem = computed(() =>
   kind.value === 'every' ? tooLong(everyMs.value) : kind.value === 'at' ? whenProblem.value : '',
 )
 
-const plan = computed<AlertPlan>(() => ({
-  kind: kind.value,
-  everyMs: kind.value === 'every' ? everyMs.value : 0,
-  label: label.value,
-  pause: kind.value !== 'none' && pause.value,
-  ...(kind.value !== 'none' && own.value && { own: true }),
-  ...(kind.value === 'at' && { atMs: atMs.value ?? 0, from: from.value }),
-}))
-
-function applyAlerts() {
+function applyAlert() {
+  if (!kind.value) return
   const t = props.timer
-  setTimerPlan(t.id, plan.value)
-  if (keepAsPreset.value) upsertPreset(t.name, t.durationMs, plan.value)
-  emit('close')
+  const plan: AlertPlan = {
+    id: uid(),
+    kind: kind.value,
+    everyMs: kind.value === 'every' ? everyMs.value : 0,
+    label: label.value,
+    pause: pause.value,
+    ...(own.value && { own: true }),
+    ...(kind.value === 'at' && { atMs: atMs.value ?? 0, from: from.value }),
+  }
+  const changing = t.plans.some((p) => p.id === editing.value)
+  setTimerPlans(t.id, changing ? t.plans.map((p) => (p.id === editing.value ? plan : p)) : [...t.plans, plan])
+  if (keepAsPreset.value) upsertPreset(t.name, t.durationMs, t.plans)
+  if (listed) back('list')
+  else emit('close')
 }
+
+const removePlan = (id: string) =>
+  setTimerPlans(
+    props.timer.id,
+    props.timer.plans.filter((p) => p.id !== id),
+  )
 
 const typedText = computed(() => {
   const ok = typedMs.value > 0 && !typedProblem.value
@@ -134,7 +164,8 @@ const typedText = computed(() => {
 const subject = computed(() => `${props.timer.name || 'Timer'} · ${formatDuration(props.timer.durationMs)}`)
 
 function onSubmit() {
-  if (step.value === 'details' && !detailsProblem.value) applyAlerts()
+  if (step.value === 'list') return emit('close')
+  if (step.value === 'details' && !detailsProblem.value) applyAlert()
   if (step.value === 'words' && draft.value.trim()) {
     label.value = tidyName(draft.value)
     own.value = true
@@ -161,7 +192,7 @@ function onSheetKey(e: KeyboardEvent) {
     :steps="path"
     :step="step"
     :direction="direction"
-    :can-go-back="step !== 'alerts'"
+    :can-go-back="step !== path[0]"
     :prep="timer.prepped"
     @back="goBack"
     @close="emit('close')"
@@ -170,10 +201,11 @@ function onSheetKey(e: KeyboardEvent) {
   >
     <p class="recap"><FoodIcon :name="timer.name" />{{ subject }}</p>
 
-    <AlertKindStep v-if="step === 'alerts'" :kind="kind" :has-alerts="current.kind !== 'none'" :past-halfway="pastHalfway" @pick="pickKind" />
+    <AlertListStep v-if="step === 'list'" :timer="timer" @add="begin()" @edit="begin" @remove="removePlan" />
+    <AlertKindStep v-else-if="step === 'alerts'" :kind="kind" :past-halfway="pastHalfway" @pick="pickKind" />
     <AlertWhenStep v-else-if="step === 'when'" v-model:at-ms="atMs" v-model:from="from" :unavailable="(ms) => !!atProblem(ms)" @other="openKeypad" />
     <AlertDetailsStep
-      v-else-if="step === 'details'"
+      v-else-if="step === 'details' && kind"
       v-model:every-ms="everyMs"
       v-model:label="label"
       v-model:own="own"
@@ -187,8 +219,11 @@ function onSheetKey(e: KeyboardEvent) {
     <OwnWordsStep v-else-if="step === 'words'" v-model="draft" />
     <KeypadStep v-else :entry="entry" :problem="typedProblem" @tap="tap" />
 
+    <template v-if="step === 'list'" #foot>
+      <button type="submit" class="next">Done</button>
+    </template>
     <!-- The button says what's been chosen, or what's wrong with it: no extra line to push the tiles about -->
-    <template v-if="step === 'when'" #foot>
+    <template v-else-if="step === 'when'" #foot>
       <button type="submit" class="next" :disabled="!!whenProblem">{{ whenProblem || formatWhen(atMs ?? 0, from) }}</button>
     </template>
     <template v-else-if="step === 'details'" #foot>

@@ -30,15 +30,15 @@ import {
   addTime,
   advance,
   createTimer,
-  firingAlert,
   isPending,
+  justFired,
   msUntilNeeded,
   pause,
   pauseAll,
   removeTime,
   resume,
   resumeAll,
-  setPlan,
+  setPlans,
   statusOf,
   syncFinish,
   type Timer,
@@ -112,14 +112,18 @@ function tell(t: Timer, event: TimerEvent): void {
   if (event === 'finished') announce(`${titleOf(t)} is ready`, true)
   else if (event === 'due') announce(`Start ${titleOf(t)} now`, true)
   else {
-    const { label, own } = firingAlert(t) ?? t.plan
-    announce(own ? `${titleOf(t)}: ${label}` : `${label} ${titleOf(t)}`, true)
+    announce(
+      justFired(t)
+        .map(({ label, own }) => (own ? `${titleOf(t)}: ${label}` : `${label} ${titleOf(t)}`))
+        .join('. '),
+      true,
+    )
   }
 }
 
 function announceByVoice(t: Timer, event: TimerEvent): void {
   if (event === 'alert') {
-    say(alertPhrase(t, firingAlert(t) ?? t.plan), SPEAK_AFTER_SFX_MS, 'urgent')
+    for (const alert of justFired(t)) say(alertPhrase(t, alert), SPEAK_AFTER_SFX_MS, 'urgent')
     return
   }
   say(lineFor(t, event), SPEAK_AFTER_SFX_MS, 'urgent')
@@ -169,8 +173,8 @@ function tick(publish = false): void {
 }
 
 /** Add a timer. Prepped ones just wait in the list until their play button is pressed. */
-export function startTimer(name: string, durationMs: number, plan: AlertPlan, prepped = false): void {
-  const timer = createTimer(tidyName(name), durationMs, plan, Date.now(), prepped)
+export function startTimer(name: string, durationMs: number, plans: AlertPlan[], prepped = false): void {
+  const timer = createTimer(tidyName(name), durationMs, plans, Date.now(), prepped)
   state.timers.push(timer)
   rehearse(lineFor(timer, 'finished'))
   if (!prepped) say(startedPhrase(timer), SPEAK_AFTER_SFX_MS)
@@ -181,7 +185,7 @@ export function startTimer(name: string, durationMs: number, plan: AlertPlan, pr
 }
 
 export function startPreset(preset: Preset, prepped = false): void {
-  startTimer(preset.name, preset.durationMs, preset.plan, prepped)
+  startTimer(preset.name, preset.durationMs, preset.plans, prepped)
 }
 
 export function pauseEverything(): void {
@@ -210,16 +214,16 @@ export function syncAndStart(): void {
   tick(true)
 }
 
-export function savePreset(name: string, durationMs: number, plan: AlertPlan): void {
-  state.presets.push({ id: uid(), name: tidyName(name), durationMs, plan: { ...plan } })
+export function savePreset(name: string, durationMs: number, plans: AlertPlan[]): void {
+  state.presets.push({ id: uid(), name: tidyName(name), durationMs, plans: plans.map((p) => ({ ...p })) })
 }
 
 /** Save, or update the preset with the same name and time (e.g. after adding alerts from the bell). */
-export function upsertPreset(name: string, durationMs: number, plan: AlertPlan): void {
+export function upsertPreset(name: string, durationMs: number, plans: AlertPlan[]): void {
   const key = tidyName(name).toLowerCase()
   const existing = state.presets.find((p) => p.name.toLowerCase() === key && p.durationMs === durationMs)
-  if (existing) existing.plan = { ...plan }
-  else savePreset(name, durationMs, plan)
+  if (existing) existing.plans = plans.map((p) => ({ ...p }))
+  else savePreset(name, durationMs, plans)
 }
 
 export function removePreset(id: string): void {
@@ -280,7 +284,7 @@ export const arrivals = ref<{ id: string; inPlaceOf: string }[]>([])
 function bringUp(run: Run, step: Step, now: number, inPlaceOf: string): void {
   const ref: StepRef = { runId: run.id, stepId: step.id }
   if (step.kind === 'timer') {
-    const timer = createTimer(step.name, step.durationMs, step.plan, now, true)
+    const timer = createTimer(step.name, step.durationMs, step.plans, now, true)
     timer.step = ref
     state.timers.push(timer)
     rehearse(lineFor(timer, 'finished'))
@@ -328,7 +332,7 @@ function runFor(card: Timer | Note): Run {
     if (run) return run
   }
   const timer = card as Timer
-  const first = timerStep(timer.name, timer.durationMs, timer.plan)
+  const first = timerStep(timer.name, timer.durationMs, timer.plans)
   const run = startRun(first)
   timer.step = { runId: run.id, stepId: first.id }
   if (statusOf(timer) === 'finished') completeStep(run, first.id) // its Done is still to come; nothing follows yet
@@ -345,10 +349,10 @@ export type StepTarget =
   | { kind: 'edit'; in: 'recipe' | 'run'; id: string; stepId: string; name: string }
 export type NewStep =
   | { kind: 'note'; text: string }
-  | { kind: 'timer'; name: string; durationMs: number; plan: AlertPlan }
+  | { kind: 'timer'; name: string; durationMs: number; plans: AlertPlan[] }
 
 const makeStep = (step: NewStep) =>
-  step.kind === 'note' ? noteStep(step.text.trim()) : timerStep(tidyName(step.name), step.durationMs, step.plan)
+  step.kind === 'note' ? noteStep(step.text.trim()) : timerStep(tidyName(step.name), step.durationMs, step.plans)
 
 /** The recipe a target points at: a saved one, or the one a run is cooking. */
 function recipeOf(target: { in?: 'recipe' | 'run'; kind?: string; id: string }): Recipe | undefined {
@@ -501,10 +505,11 @@ export const resumeTimer = (id: string) =>
     if (firstStart) say(startedPhrase(t), SPEAK_AFTER_SFX_MS)
   })
 
-export const setTimerPlan = (id: string, plan: AlertPlan) =>
+export const setTimerPlans = (id: string, plans: AlertPlan[]) =>
   withTimer(id, (t, now) => {
-    setPlan(t, plan, now)
-    if (plan.kind !== 'none') rehearse(alertPhrase(t, plan))
+    const had = new Set(t.plans.map((p) => p.id))
+    setPlans(t, plans, now)
+    for (const p of plans) if (!had.has(p.id)) rehearse(alertPhrase(t, p))
     void play('beep', true)
   })
 

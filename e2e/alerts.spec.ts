@@ -63,16 +63,78 @@ test('a repeating alert keeps counting, and must fit inside the timer', async ({
   await expect(card(page, 'Potatoes')).toContainText(new RegExp(`Stir in ${around('4:30')}`))
 })
 
-test('None removes the alerts again', async ({ page }) => {
-  await page.getByRole('button', { name: 'Add a flip or stir alert to Potatoes' }).click()
+test('after the first alert the bell opens a list, to add to, change and remove from', async ({ page }) => {
+  const bell = page.getByRole('button', { name: /alerts? (for|to) Potatoes/ })
+  const items = sheet(page).getByRole('listitem')
+  const press = (name: string | RegExp) => sheet(page).getByRole('button', { name }).click()
+  await bell.click()
+  await press(/^Halfway/)
+  await press('Set alert')
+  await expect(sheet(page)).toBeHidden() // the first one is quick: straight back to the timers
+
+  await bell.click()
+  await expect(sheet(page).getByRole('heading', { name: 'Alerts', exact: true })).toBeVisible()
+  await expect(items).toHaveText([/Flip\s*Halfway/])
+  await press('Add alert')
+  await press(/^Every/)
+  await sheet(page).getByRole('button', { name: '5', exact: true }).click()
+  await press('Stir')
+  await press('Set alert')
+  await expect(items).toHaveText([/Flip\s*Halfway/, /Stir\s*Every 5 min/]) // back at the list, with it added
+
+  await press(/^Stir/)
+  await press(/^At a set time/)
+  await sheet(page).getByRole('button', { name: '4', exact: true }).click()
+  await press('From end')
+  await press('4 min from the end')
+  await press('Check')
+  await press('Set alert')
+  await expect(items).toHaveText([/Flip\s*Halfway/, /Check\s*4 min from the end/]) // changed in place
+  await press('Done')
+  await expect(card(page, 'Potatoes')).toContainText(new RegExp(`Flip in ${around('10:00')}`))
+
+  await bell.click()
+  await press('Remove Flip, Halfway')
+  await expect(items).toHaveCount(2) // one tap is not enough
+  await sheet(page).getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(items).toHaveText([/Check/])
+  await press('Remove Check, 4 min from the end')
+  await sheet(page).getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(items).toHaveCount(0)
+  await press('Done')
+  await expect(card(page, 'Potatoes')).toContainText('of 20 min')
+})
+
+test('two alerts at the same moment are both asked for, one after the other', async ({ page }) => {
+  const bell = page.getByRole('button', { name: /alerts? (for|to) Potatoes/ })
+  await bell.click()
   await sheet(page)
     .getByRole('button', { name: /^Halfway/ })
     .click()
   await sheet(page).getByRole('button', { name: 'Set alert' }).click()
-  await page.getByRole('button', { name: 'Change alerts for Potatoes' }).click()
-  await sheet(page).getByRole('button', { name: /^None/ }).click()
-  await expect(card(page, 'Potatoes')).toContainText('of 20 min')
-  await expect(page.getByRole('button', { name: 'Add a flip or stir alert to Potatoes' })).toBeVisible()
+  await bell.click()
+  await sheet(page).getByRole('button', { name: 'Add alert' }).click()
+  await sheet(page)
+    .getByRole('button', { name: /^At a set time/ })
+    .click()
+  await sheet(page).getByRole('button', { name: '10', exact: true }).click()
+  await sheet(page).getByRole('button', { name: '10 min from the start' }).click()
+  await sheet(page).getByRole('button', { name: 'Baste' }).click()
+  await sheet(page)
+    .getByRole('switch', { name: /Save as preset/ })
+    .click()
+  await sheet(page).getByRole('button', { name: 'Set alert' }).click()
+  await sheet(page).getByRole('button', { name: 'Done' }).click()
+
+  await pass(page, 10 * MIN + 1000)
+  await expect(page.locator('.sr-only[role="alert"]')).toHaveText('Baste Potatoes. Flip Potatoes')
+  await card(page, 'Baste Potatoes').getByRole('button', { name: 'Done, Potatoes' }).click()
+  await card(page, 'Flip Potatoes').getByRole('button', { name: 'Done, Potatoes' }).click()
+  await card(page, 'Potatoes').getByRole('button', { name: 'Continue Potatoes' }).click()
+  await expect(card(page, 'Potatoes').getByRole('timer')).toHaveText(clockNear('10:00'))
+
+  await page.getByRole('button', { name: 'New timer' }).click()
+  await expect(sheet(page).getByRole('button', { name: /Potatoes\s*20 min · 2 alerts/ })).toBeVisible()
 })
 
 test('once a holding flip is seen, the 15-second reminders stop', async ({ page }) => {
@@ -152,6 +214,9 @@ test('a set time can be typed, can hold the clock, and is there to change afterw
 
   await page.getByRole('button', { name: 'Change alerts for Potatoes' }).click()
   await sheet(page)
+    .getByRole('button', { name: /^Check/ })
+    .click()
+  await sheet(page)
     .getByRole('button', { name: /^At a set time/ })
     .click()
   await expect(sheet(page).getByRole('button', { name: '13 min from the start' })).toBeEnabled()
@@ -186,6 +251,9 @@ test("an alert in the cook's own words is shown and said as written, for any kin
 
   // The words are there to change, and carry over to another kind of alert.
   await page.getByRole('button', { name: 'Change alerts for Potatoes' }).click()
+  await sheet(page)
+    .getByRole('button', { name: /^Take them out/ })
+    .click()
   await sheet(page)
     .getByRole('button', { name: /^Every/ })
     .click()

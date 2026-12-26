@@ -48,7 +48,7 @@ function pickName(n: string) {
 }
 
 function onPreset(p: Preset) {
-  if (props.after) addStep(props.after, { kind: 'timer', name: p.name, durationMs: p.durationMs, plan: p.plan })
+  if (props.after) addStep(props.after, { kind: 'timer', name: p.name, durationMs: p.durationMs, plans: p.plans })
   else startPreset(p, props.prep)
   emit('close')
 }
@@ -59,7 +59,7 @@ const { entry, ms: typedMs, problem, tap, clear, onKey } = useTimeEntry()
 
 function start(ms: number) {
   if (keepAsPreset.value) savePreset(name.value, ms, NO_ALERTS)
-  if (props.after) addStep(props.after, { kind: 'timer', name: name.value, durationMs: ms, plan: NO_ALERTS })
+  if (props.after) addStep(props.after, { kind: 'timer', name: name.value, durationMs: ms, plans: NO_ALERTS })
   else startTimer(name.value, ms, NO_ALERTS, props.prep)
   emit('close')
 }

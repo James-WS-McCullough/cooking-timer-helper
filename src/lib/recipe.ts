@@ -15,7 +15,7 @@ export interface TimerStep {
   kind: 'timer'
   name: string
   durationMs: number
-  plan: AlertPlan
+  plans: AlertPlan[]
   after: string[]
 }
 
@@ -61,12 +61,12 @@ export interface Note {
 
 export const isNote = (card: object): card is Note => 'text' in card && typeof card.text === 'string'
 
-export const timerStep = (name: string, durationMs: number, plan: AlertPlan, after: string[] = []): TimerStep => ({
+export const timerStep = (name: string, durationMs: number, plans: AlertPlan[], after: string[] = []): TimerStep => ({
   id: uid(),
   kind: 'timer',
   name,
   durationMs,
-  plan: { ...plan },
+  plans: plans.map((p) => ({ ...p })),
   after,
 })
 

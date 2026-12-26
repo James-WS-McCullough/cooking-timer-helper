@@ -10,7 +10,9 @@ import {
   countingTimers,
   createTimer,
   displayOrder,
+  firingAlert,
   isPending,
+  justFired,
   msUntilNeeded,
   NO_ALERTS,
   pause,
@@ -19,7 +21,7 @@ import {
   removeTime,
   resume,
   resumeAll,
-  setPlan,
+  setPlans,
   statusOf,
   syncable,
   syncFinish,
@@ -31,8 +33,10 @@ import {
 const MIN = 60_000
 const T0 = 1_000_000
 
-const half = (pause: boolean): AlertPlan => ({ kind: 'half', everyMs: 0, label: 'Flip', pause })
-const every = (min: number, pause = false): AlertPlan => ({ kind: 'every', everyMs: min * MIN, label: 'Flip', pause })
+const half = (pause: boolean): AlertPlan[] => [{ id: 'half', kind: 'half', everyMs: 0, label: 'Flip', pause }]
+const every = (min: number, pause = false): AlertPlan[] => [
+  { id: 'every', kind: 'every', everyMs: min * MIN, label: 'Flip', pause },
+]
 
 describe('buildAlerts', () => {
   it('puts a single alert at the halfway point', () => {
@@ -153,10 +157,82 @@ describe('events', () => {
   })
 })
 
-describe('setPlan (the bell on a card)', () => {
+describe('several alerts on one timer', () => {
+  const plan = (id: string, minutes: number, pause = false, from: 'start' | 'end' = 'start'): AlertPlan => ({
+    id,
+    kind: 'at',
+    everyMs: 0,
+    atMs: minutes * MIN,
+    from,
+    label: id,
+    pause,
+  })
+  const firing = (t: ReturnType<typeof createTimer>) => firingAlert(t)?.label
+
+  it('go off in order of time, whatever order they were added in', () => {
+    const t = createTimer('Beef', 60 * MIN, [plan('rest', 10, false, 'end'), ...half(true), plan('baste', 15)], T0)
+    expect(t.alerts.map((a) => a.atMs / MIN)).toEqual([15, 30, 50])
+  })
+
+  it('one the cook has not got to is not replaced by a different one: each gets its Done', () => {
+    const t = createTimer('Beef', 60 * MIN, [plan('flip', 10), plan('baste', 11)], T0)
+    advance(t, T0 + 10 * MIN)
+    advance(t, T0 + 11 * MIN)
+    expect(justFired(t).map((a) => a.label)).toEqual(['baste']) // what's new is what's announced
+    expect(firing(t)).toBe('flip')
+    acknowledge(t, T0 + 12 * MIN)
+    expect(firing(t)).toBe('baste')
+    acknowledge(t, T0 + 12 * MIN)
+    expect(statusOf(t)).toBe('running')
+  })
+
+  it('at the same moment, both are asked for, and a hold still needs its Continue', () => {
+    const t = createTimer('Beef', 60 * MIN, [...half(true), plan('baste', 30)], T0) // whichever was added first
+    expect(advance(t, T0 + 30 * MIN)).toBe('alert')
+    expect(justFired(t).map((a) => a.label)).toEqual(['baste', 'Flip'])
+    acknowledge(t, T0 + 31 * MIN)
+    expect(firing(t)).toBe('Flip')
+    acknowledge(t, T0 + 32 * MIN)
+    expect(statusOf(t)).toBe('held')
+    expect(remainingMs(t, T0 + 33 * MIN)).toBe(30 * MIN)
+    acknowledge(t, T0 + 33 * MIN)
+    expect(statusOf(t)).toBe('running')
+  })
+
+  it('two holds at the same moment are taken one after the other', () => {
+    const t = createTimer('Beef', 60 * MIN, [plan('one', 30, true), plan('two', 30, true)], T0)
+    advance(t, T0 + 30 * MIN)
+    acknowledge(t, T0 + 31 * MIN)
+    acknowledge(t, T0 + 31 * MIN)
+    expect(advance(t, T0 + 31 * MIN)).toBe('alert')
+    expect(firing(t)).toBe('two')
+    expect(remainingMs(t, T0 + 40 * MIN)).toBe(30 * MIN)
+  })
+
+  it('adding one leaves the others be: one that has gone off does not come back', () => {
+    const rest = plan('rest', 10, false, 'end')
+    const t = createTimer('Beef', 60 * MIN, [rest], T0)
+    advance(t, T0 + 50 * MIN)
+    acknowledge(t, T0 + 50 * MIN)
+    addTime(t, 10 * MIN, T0 + 51 * MIN) // 10 from the end is now ahead again
+    setPlans(t, [rest, plan('baste', 55)], T0 + 51 * MIN)
+    expect(t.alerts.map((a) => [a.label, a.state])).toEqual([
+      ['rest', 'done'],
+      ['baste', 'pending'],
+    ])
+  })
+
+  it('added time carries on the repeats and moves only what is set from the end', () => {
+    const t = createTimer('Beef', 6 * MIN, [...every(2), plan('rest', 1, false, 'end'), plan('baste', 3)], T0)
+    addTime(t, 3 * MIN, T0 + MIN)
+    expect(t.alerts.map((a) => a.atMs / MIN)).toEqual([2, 3, 4, 6, 8, 8])
+  })
+})
+
+describe('setPlans (the bell on a card)', () => {
   it('adds alerts to a timer that is already running; only future ones fire', () => {
     const t = createTimer('Fry', 10 * MIN, NO_ALERTS, T0)
-    setPlan(t, every(3), T0 + 4 * MIN)
+    setPlans(t, every(3), T0 + 4 * MIN)
     expect(t.alerts.map((a) => [a.atMs / MIN, a.state])).toEqual([
       [3, 'done'],
       [6, 'pending'],
@@ -168,7 +244,7 @@ describe('setPlan (the bell on a card)', () => {
 
   it('removes alerts', () => {
     const t = createTimer('Fry', 10 * MIN, every(3), T0)
-    setPlan(t, NO_ALERTS, T0 + MIN)
+    setPlans(t, NO_ALERTS, T0 + MIN)
     expect(t.alerts).toEqual([])
     expect(advance(t, T0 + 5 * MIN)).toBeNull()
   })
@@ -176,7 +252,7 @@ describe('setPlan (the bell on a card)', () => {
   it('keeps an alert that is firing, so a held clock can still be released', () => {
     const t = createTimer('Potatoes', 10 * MIN, half(true), T0)
     advance(t, T0 + 5 * MIN)
-    setPlan(t, NO_ALERTS, T0 + 6 * MIN)
+    setPlans(t, NO_ALERTS, T0 + 6 * MIN)
     expect(statusOf(t)).toBe('alert')
     acknowledge(t, T0 + 6 * MIN)
     expect(statusOf(t)).toBe('held')
@@ -186,7 +262,7 @@ describe('setPlan (the bell on a card)', () => {
 
   it('works on a prepped timer before it starts', () => {
     const t = createTimer('Potatoes', 40 * MIN, NO_ALERTS, T0, true)
-    setPlan(t, half(true), T0 + 30 * MIN)
+    setPlans(t, half(true), T0 + 30 * MIN)
     resume(t, T0 + 60 * MIN)
     expect(advance(t, T0 + 80 * MIN)).toBe('alert')
   })
@@ -362,7 +438,7 @@ describe('msUntilNeeded', () => {
   it('is the soonest finish, flip or synced start; 0 once something is waiting; never for nothing running', () => {
     const now = 1_000_000
     const rice = createTimer('Rice', 10 * MIN, NO_ALERTS, now)
-    const eggs = createTimer('Eggs', 6 * MIN, { kind: 'half', everyMs: 0, label: 'Flip', pause: false }, now)
+    const eggs = createTimer('Eggs', 6 * MIN, [{ id: 'p', kind: 'half', everyMs: 0, label: 'Flip', pause: false }], now)
     expect(msUntilNeeded([rice, eggs], now)).toBe(3 * MIN) // the eggs' halfway flip
     expect(msUntilNeeded([rice, eggs], now + 3 * MIN + 1000)).toBe(0) // it's due
     advance(eggs, now + 3 * MIN + 1000) // fires it
@@ -379,7 +455,12 @@ describe('msUntilNeeded', () => {
 describe('a holding alert takes two presses: seen, then continue', () => {
   it('the first Done stops it needing the cook but keeps the clock held; the second resumes', () => {
     const now = 1_000_000
-    const t = createTimer('Potatoes', 20 * MIN, { kind: 'half', everyMs: 0, label: 'Flip', pause: true }, now)
+    const t = createTimer(
+      'Potatoes',
+      20 * MIN,
+      [{ id: 'p', kind: 'half', everyMs: 0, label: 'Flip', pause: true }],
+      now,
+    )
     expect(advance(t, now + 10 * MIN + 1000)).toBe('alert')
     expect(statusOf(t)).toBe('alert')
     expect(isPending(t)).toBe(true)
@@ -395,7 +476,12 @@ describe('a holding alert takes two presses: seen, then continue', () => {
 
   it('an alert that does not hold is done in one press', () => {
     const now = 1_000_000
-    const t = createTimer('Sauce', 10 * MIN, { kind: 'every', everyMs: 2 * MIN, label: 'Stir', pause: false }, now)
+    const t = createTimer(
+      'Sauce',
+      10 * MIN,
+      [{ id: 'p', kind: 'every', everyMs: 2 * MIN, label: 'Stir', pause: false }],
+      now,
+    )
     advance(t, now + 2 * MIN + 1000)
     acknowledge(t, now + 2 * MIN + 1000)
     expect(statusOf(t)).toBe('running')
@@ -406,7 +492,12 @@ describe('a holding alert takes two presses: seen, then continue', () => {
 describe('removeTime (−30s)', () => {
   it('takes time off what is left, and drops alerts that would now fall after the end', () => {
     const now = 1_000_000
-    const t = createTimer('Rice', 10 * MIN, { kind: 'every', everyMs: 3 * MIN, label: 'Stir', pause: false }, now)
+    const t = createTimer(
+      'Rice',
+      10 * MIN,
+      [{ id: 'p', kind: 'every', everyMs: 3 * MIN, label: 'Stir', pause: false }],
+      now,
+    )
     removeTime(t, 30_000, now + MIN)
     expect(remainingMs(t, now + MIN)).toBe(8.5 * MIN)
     removeTime(t, 2 * MIN, now + MIN)
@@ -433,8 +524,9 @@ describe('removeTime (−30s)', () => {
 })
 
 describe('an alert at a set time', () => {
-  const at = (minutes: number, from: 'start' | 'end', pause = false) =>
-    ({ kind: 'at', everyMs: 0, atMs: minutes * MIN, from, label: 'Take out', pause }) as const
+  const at = (minutes: number, from: 'start' | 'end', pause = false) => [
+    { id: 'at', kind: 'at' as const, everyMs: 0, atMs: minutes * MIN, from, label: 'Take out', pause },
+  ]
   const times = (t: ReturnType<typeof createTimer>) => t.alerts.map((a) => a.atMs / MIN)
 
   it('is counted from the start or the end, and must fall inside the timer', () => {
@@ -445,7 +537,7 @@ describe('an alert at a set time', () => {
   })
 
   it("carries the mark of a label in the cook's own words", () => {
-    const own = { ...at(10, 'end'), label: 'Take it out to rest', own: true }
+    const own = at(10, 'end').map((p) => ({ ...p, label: 'Take it out to rest', own: true }))
     expect(createTimer('Beef', 60 * MIN, own, T0).alerts[0]).toMatchObject({ label: 'Take it out to rest', own: true })
     expect(createTimer('Beef', 60 * MIN, at(10, 'end'), T0).alerts[0]?.own).toBeUndefined()
   })

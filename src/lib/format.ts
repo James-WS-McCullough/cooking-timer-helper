@@ -1,3 +1,5 @@
+import type { AlertPlan } from './timer'
+
 /** Countdown clock: 19:58, or 1:05:00 past the hour. Rounds up so a fresh 20 min reads 20:00. */
 export function formatClock(ms: number): string {
   const total = Math.max(0, Math.ceil(ms / 1000))
@@ -28,6 +30,12 @@ export function formatDuration(ms: number): string {
 
 /** When a one-off alert goes off: "10 min from the end". */
 export const formatWhen = (ms: number, from: 'start' | 'end') => `${formatDuration(ms)} from the ${from}`
+
+/** When an alert goes off, whatever its kind: "Halfway", "Every 2 min", "10 min from the end". */
+export function planText({ kind, everyMs, atMs = 0, from = 'start' }: AlertPlan): string {
+  if (kind === 'half') return 'Halfway'
+  return kind === 'every' ? `Every ${formatDuration(everyMs)}` : formatWhen(atMs, from)
+}
 
 /**
  * Typed names are usually dashed off in lowercase. If there isn't a single

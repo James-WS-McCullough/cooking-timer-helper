@@ -30,8 +30,8 @@ describe('parseSaved', () => {
     const saved = parseSaved(JSON.stringify(v1))
     expect(saved.version).toBe(CURRENT_VERSION)
     expect(saved.history).toEqual({})
-    expect(saved.timers[0]).toMatchObject({ id: 't1', name: 'Rice', plan: NO_ALERTS, alerts: [], prepped: false })
-    expect(saved.presets[0]).toMatchObject({ id: 'p1', name: 'Eggs', plan: NO_ALERTS })
+    expect(saved.timers[0]).toMatchObject({ id: 't1', name: 'Rice', plans: NO_ALERTS, alerts: [], prepped: false })
+    expect(saved.presets[0]).toMatchObject({ id: 'p1', name: 'Eggs', plans: NO_ALERTS })
   })
 
   it('drops only the entries it cannot use', () => {
@@ -49,9 +49,15 @@ describe('parseSaved', () => {
 
   it('round-trips what the app writes', () => {
     const timers = [
-      createTimer('Potatoes', 40 * MIN, { kind: 'half', everyMs: 0, label: 'Flip', pause: true }, 5000, true),
+      createTimer(
+        'Potatoes',
+        40 * MIN,
+        [{ id: 'p', kind: 'half', everyMs: 0, label: 'Flip', pause: true }],
+        5000,
+        true,
+      ),
     ]
-    const presets = [{ id: 'p1', name: 'Rice', durationMs: 12 * MIN, plan: NO_ALERTS }]
+    const presets = [{ id: 'p1', name: 'Rice', durationMs: 12 * MIN, plans: NO_ALERTS }]
     const history = { potatoes: [40 * MIN] }
     expect(parseSaved(serialise({ timers, notes: [], runs: [], recipes: [], presets, history }))).toEqual({
       version: CURRENT_VERSION,
@@ -68,7 +74,9 @@ describe('parseSaved', () => {
     const v2 = {
       version: 2,
       timers: [],
-      presets: [{ id: 'p', name: 'Rice', durationMs: MIN, plan: NO_ALERTS }],
+      presets: [
+        { id: 'p', name: 'Rice', durationMs: MIN, plan: { kind: 'none', everyMs: 0, label: 'Flip', pause: false } },
+      ],
       history: {},
     }
     const up = parseSaved(JSON.stringify(v2))
@@ -96,24 +104,39 @@ describe('parseSaved', () => {
     expect(parseSaved(junk)).toMatchObject({ notes: [note], runs: [], recipes: [] })
   })
 
-  it('upgrades version 3 data as it is, and keeps an alert at a set time', () => {
-    const half = { kind: 'half' as const, everyMs: 0, label: 'Flip', pause: true }
-    const at = {
-      kind: 'at' as const,
-      everyMs: 0,
-      atMs: 10 * MIN,
-      from: 'end' as const,
-      label: 'Take out',
-      pause: false,
+  it('upgrades version 4 data: the one alert setup becomes a list, everywhere there is one', () => {
+    const none = { kind: 'none', everyMs: 0, label: 'Flip', pause: false }
+    const half = { kind: 'half', everyMs: 0, label: 'Flip', pause: true }
+    const at = { kind: 'at', everyMs: 0, atMs: 10 * MIN, from: 'end', label: 'Take it out', own: true, pause: false }
+    const step = (plan: object) => ({ id: 's', kind: 'timer', name: 'Rice', durationMs: MIN, plan, after: [] })
+    const recipe = (plan: object) => ({
+      id: 'r',
+      name: 'R',
+      steps: [step(plan), { id: 'n', kind: 'note', text: 'Go' }],
+    })
+    const alert = { id: 'a', atMs: 10 * MIN, label: 'Flip', pause: true, state: 'firing', firedAt: 1 }
+    const v4 = {
+      version: 4,
+      timers: [{ id: 't', name: 'Chips', durationMs: 20 * MIN, plan: half, alerts: [alert] }],
+      presets: [
+        { id: 'a', name: 'Beef', durationMs: 60 * MIN, plan: at },
+        { id: 'b', name: 'Tea', durationMs: MIN, plan: none },
+      ],
+      recipes: [recipe(half)],
+      runs: [{ id: 'run', recipe: recipe(at), done: [], active: ['s'] }],
+      history: {},
     }
-    const presets = [
-      { id: 'a', name: 'Chips', durationMs: 20 * MIN, plan: half },
-      { id: 'b', name: 'Beef', durationMs: 60 * MIN, plan: at },
-    ]
-    const v3 = parseSaved(JSON.stringify({ version: 3, timers: [], presets: presets.slice(0, 1), history: {} }))
-    expect(v3).toMatchObject({ version: CURRENT_VERSION, presets: presets.slice(0, 1) })
-    const saved = { timers: [], notes: [], runs: [], recipes: [], presets, history: {} }
-    expect(parseSaved(serialise(saved)).presets).toEqual(presets)
+    for (const version of [3, 4]) {
+      const saved = parseSaved(JSON.stringify({ ...v4, version }))
+      const id = expect.any(String)
+      expect(saved.version).toBe(CURRENT_VERSION)
+      expect(saved.timers[0]?.plans).toEqual([{ ...half, id }])
+      expect(saved.timers[0]?.alerts[0]?.planId).toBe(saved.timers[0]?.plans[0]?.id) // still the same alert, still firing
+      expect(saved.presets.map((p) => p.plans)).toEqual([[{ ...at, id }], []])
+      expect(saved.recipes[0]?.steps[0]).toMatchObject({ plans: [half] })
+      expect(saved.runs[0]?.recipe.steps[0]).toMatchObject({ plans: [at] })
+      expect(JSON.stringify(saved)).not.toContain('"plan"')
+    }
   })
 
   it('does not pretend to downgrade data from a newer version', () => {

@@ -4,7 +4,7 @@
 
 import type { TimeHistory } from './history'
 import type { Note, Recipe, Run } from './recipe'
-import { type AlertPlan, NO_ALERTS, type Timer } from './timer'
+import type { AlertPlan, Timer } from './timer'
 
 export type { Note } from './recipe'
 
@@ -12,7 +12,7 @@ export interface Preset {
   id: string
   name: string
   durationMs: number
-  plan: AlertPlan
+  plans: AlertPlan[]
 }
 
 export interface Saved {
@@ -35,17 +35,18 @@ export const STORAGE_KEY = 'sizzle:v1'
  *   2: + history; timers may carry prepped / sync fields; every timer and preset has a plan
  *   3: + notes, runs, recipes (chains of steps); a timer may carry a step ref
  *   4: a plan may be kind 'at' (once, atMs from the start or the end), and its label the cook's own; nothing older needs changing
+ *   5: a timer, preset or timer step has a list of `plans` (was one `plan`, perhaps of kind 'none'); an alert says which it's from
  */
-export const CURRENT_VERSION = 4
+export const CURRENT_VERSION = 5
 
 type Loose = Record<string, unknown>
+
+/** The id given to the one plan an item had before version 5 (ids only need to differ within an item). */
+const ONLY_PLAN = 'only'
 
 const MIGRATIONS: Record<number, (data: Loose) => void> = {
   1: (data) => {
     data.history = {}
-    for (const list of [data.timers, data.presets]) {
-      for (const item of list as Loose[]) item.plan ??= { ...NO_ALERTS }
-    }
     for (const timer of data.timers as Loose[]) {
       timer.alerts ??= []
       timer.prepped ??= false
@@ -57,6 +58,16 @@ const MIGRATIONS: Record<number, (data: Loose) => void> = {
     data.recipes = []
   },
   3: () => {},
+  4: (data) => {
+    const recipes = [...(data.recipes as Loose[]), ...(data.runs as Loose[]).map((r) => r.recipe as Loose)]
+    const steps = recipes.flatMap((r) => (r.steps as Loose[]).filter((s) => s.kind === 'timer'))
+    for (const item of [...(data.timers as Loose[]), ...(data.presets as Loose[]), ...steps]) {
+      const { plan } = item
+      item.plans = isRecord(plan) && plan.kind !== 'none' ? [{ ...plan, id: ONLY_PLAN }] : []
+      delete item.plan
+      if (Array.isArray(item.alerts)) for (const a of item.alerts) if (isRecord(a)) a.planId = ONLY_PLAN
+    }
+  },
 }
 
 const isRecord = (value: unknown): value is Loose =>

@@ -32,7 +32,7 @@ describe('parseRecipeJson', () => {
     const steps = recipe?.steps ?? []
     expect(steps.map((s) => s.kind)).toEqual(['note', 'timer', 'note', 'timer', 'timer', 'note'])
     expect(steps[1]).toMatchObject({ name: 'Onions', durationMs: 6 * MIN, after: [steps[0]?.id] })
-    expect(steps[3]).toMatchObject({ plan: { kind: 'every', everyMs: 2 * MIN, label: 'Stir', pause: false } })
+    expect(steps[3]).toMatchObject({ plans: [{ kind: 'every', everyMs: 2 * MIN, label: 'Stir', pause: false }] })
     expect(steps[4]?.after).toEqual([steps[2]?.id]) // rice alongside the chicken
     expect(steps[5]?.after).toEqual([steps[3]?.id, steps[4]?.id]) // a join
     expect(layout(recipe!).map((r) => r.length)).toEqual([1, 1, 1, 2, 1])
@@ -59,7 +59,10 @@ describe('parseRecipeJson', () => {
         ],
       }),
     )
-    expect(recipe?.steps[1]).toMatchObject({ durationMs: 390_000, plan: { kind: 'half', label: 'Flip', pause: true } })
+    expect(recipe?.steps[1]).toMatchObject({
+      durationMs: 390_000,
+      plans: [{ kind: 'half', label: 'Flip', pause: true }],
+    })
     expect(recipe?.steps[1]?.after).toEqual([recipe?.steps[0]?.id])
     expect(recipe?.serves).toBeNull()
   })

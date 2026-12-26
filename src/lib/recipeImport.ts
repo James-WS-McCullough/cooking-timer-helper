@@ -61,16 +61,16 @@ function findJson(text: string): string {
   return from >= 0 && to > from ? body.slice(from, to + 1) : body
 }
 
-function alertFrom(v: unknown, stepNo: number): AlertPlan | string {
+function alertFrom(v: unknown, stepNo: number): AlertPlan[] | string {
   if (v == null) return NO_ALERTS
   if (!isRecord(v)) return `Step ${stepNo}: "alert" should be an object`
   const label = str(v.label) || 'Check'
   const every = num(v.every)
   if (every !== null) {
     if (every <= 0) return `Step ${stepNo}: "every" should be minutes, above 0`
-    return { kind: 'every', everyMs: Math.round(every * 60_000), label, pause: v.pause === true }
+    return [{ id: uid(), kind: 'every', everyMs: Math.round(every * 60_000), label, pause: v.pause === true }]
   }
-  if (v.halfway === true) return { kind: 'half', everyMs: 0, label, pause: v.pause !== false }
+  if (v.halfway === true) return [{ id: uid(), kind: 'half', everyMs: 0, label, pause: v.pause !== false }]
   return `Step ${stepNo}: an alert needs "every" (minutes) or "halfway": true`
 }
 
@@ -122,10 +122,10 @@ export function parseRecipeJson(text: string): Imported {
       const minutes = num(raw.minutes) ?? (num(raw.seconds) !== null ? (num(raw.seconds) as number) / 60 : null)
       if (minutes === null || minutes <= 0) return { error: `Step ${no} is a timer but has no "minutes".` }
       if (minutes > 24 * 60) return { error: `Step ${no}: a timer can be at most 24 hours.` }
-      const plan = alertFrom(raw.alert, no)
-      if (typeof plan === 'string') return { error: plan }
+      const plans = alertFrom(raw.alert, no)
+      if (typeof plans === 'string') return { error: plans }
       const tName = str(raw.name) || str(raw.text)
-      steps.push({ id, kind: 'timer', name: tName, durationMs: Math.round(minutes * 60) * 1000, plan, after: [] })
+      steps.push({ id, kind: 'timer', name: tName, durationMs: Math.round(minutes * 60) * 1000, plans, after: [] })
     } else if (type === 'instruction' || type === 'note' || (!type && str(raw.text))) {
       const text = str(raw.text)
       if (!text) return { error: `Step ${no} is an instruction but has no "text".` }

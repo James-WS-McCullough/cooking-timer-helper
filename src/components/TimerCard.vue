@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useDialog } from '../lib/dialog'
-import { formatClock, formatDuration, formatSince, formatWhen, tidyName } from '../lib/format'
+import { formatClock, formatDuration, formatSince, planText } from '../lib/format'
 import {
   elapsedMs,
   firingAlert,
@@ -38,7 +38,7 @@ function remove() {
   else removeTimer(props.timer.id)
 }
 
-const hasAlerts = computed(() => props.timer.plan.kind !== 'none')
+const hasAlerts = computed(() => props.timer.plans.length > 0)
 
 // ---- Moments: small one-shot animations, each a real element keyed to replay ----
 // A start (a new timer, Start on a prepped one, Continue after a flip): a ring bursts from
@@ -107,12 +107,12 @@ const hint = computed(() => {
   if (status.value === 'waiting')
     return props.timer.waitLeftMs != null ? 'Paused' : `then ${formatDuration(props.timer.durationMs)}`
   if (status.value === 'prepped') {
-    const { kind, label, own, everyMs, atMs = 0, from = 'start' } = props.timer.plan
-    if (kind !== 'none') {
-      const when =
-        kind === 'half' ? 'halfway' : kind === 'every' ? `every ${formatDuration(everyMs)}` : formatWhen(atMs, from)
+    const [only, ...more] = props.timer.plans
+    if (more.length) return `${props.timer.plans.length} alerts`
+    if (only) {
       // The cook's own words can be long: last, where they can be cut short without losing the time.
-      return own ? `${tidyName(when)} · ${label}` : `${label} ${when}`
+      const when = planText(only)
+      return only.own ? `${when} · ${only.label}` : `${only.label} ${when.charAt(0).toLowerCase()}${when.slice(1)}`
     }
     return 'Ready to start'
   }

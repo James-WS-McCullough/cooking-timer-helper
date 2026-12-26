@@ -3,10 +3,12 @@
 
 import { isNote, type Note, type StepRef } from './recipe'
 
-export type AlertKind = 'none' | 'half' | 'every' | 'at'
+export type AlertKind = 'half' | 'every' | 'at'
 export type AlertFrom = 'start' | 'end'
 
+/** One line in the bell's list. A timer can have any number. */
 export interface AlertPlan {
+  id: string // an edited plan gets a new one, so its alerts are worked out afresh
   kind: AlertKind
   everyMs: number // only used when kind === 'every'
   label: string // "Flip", "Stir"…
@@ -18,6 +20,7 @@ export interface AlertPlan {
 
 export interface TimerAlert {
   id: string
+  planId: string // the plan it comes from
   atMs: number // cooking time elapsed when this fires
   label: string
   pause: boolean
@@ -30,7 +33,7 @@ export interface Timer {
   id: string
   name: string
   durationMs: number
-  plan: AlertPlan
+  plans: AlertPlan[]
   alerts: TimerAlert[]
   elapsedMs: number // cooking time banked before the current run
   runningSince: number | null // wall-clock of the last resume; null while stopped
@@ -49,7 +52,7 @@ export interface Timer {
 
 export type TimerStatus = 'prepped' | 'waiting' | 'due' | 'running' | 'paused' | 'held' | 'alert' | 'finished'
 
-export const NO_ALERTS: AlertPlan = { kind: 'none', everyMs: 0, label: 'Flip', pause: false }
+export const NO_ALERTS: AlertPlan[] = []
 
 let seq = 0
 export function uid(): string {
@@ -70,9 +73,10 @@ function alertTimes(durationMs: number, plan: AlertPlan): number[] {
   return []
 }
 
-export function buildAlerts(durationMs: number, plan: AlertPlan): TimerAlert[] {
+function alertsOf(durationMs: number, plan: AlertPlan): TimerAlert[] {
   return alertTimes(durationMs, plan).map((atMs) => ({
     id: uid(),
+    planId: plan.id,
     atMs,
     label: plan.label,
     pause: plan.pause,
@@ -82,14 +86,21 @@ export function buildAlerts(durationMs: number, plan: AlertPlan): TimerAlert[] {
   }))
 }
 
+/** At the same moment, one that holds the clock goes last: stopping it first would keep the others from going off. */
+const inOrder = (alerts: TimerAlert[]) => alerts.sort((a, b) => a.atMs - b.atMs || Number(a.pause) - Number(b.pause))
+
+export function buildAlerts(durationMs: number, plans: AlertPlan[]): TimerAlert[] {
+  return inOrder(plans.flatMap((p) => alertsOf(durationMs, p)))
+}
+
 /** A prepped timer is fully set up but doesn't start counting until resume() is called on it. */
-export function createTimer(name: string, durationMs: number, plan: AlertPlan, now: number, prepped = false): Timer {
+export function createTimer(name: string, durationMs: number, plans: AlertPlan[], now: number, prepped = false): Timer {
   return {
     id: uid(),
     name,
     durationMs,
-    plan: { ...plan },
-    alerts: buildAlerts(durationMs, plan),
+    plans: plans.map((p) => ({ ...p })),
+    alerts: buildAlerts(durationMs, plans),
     elapsedMs: 0,
     runningSince: prepped ? null : now,
     pausedBy: prepped ? 'user' : null,
@@ -108,8 +119,16 @@ export function remainingMs(t: Timer, now: number): number {
   return t.durationMs - elapsedMs(t, now)
 }
 
+/** The one the card asks about. With several waiting, the earliest: Done moves on to the next. */
 export function firingAlert(t: Timer): TimerAlert | undefined {
   return t.alerts.find((a) => a.state === 'firing')
+}
+
+/** What went off last: usually one, but two alerts can share a moment. */
+export function justFired(t: Timer): TimerAlert[] {
+  const firing = t.alerts.filter((a) => a.state === 'firing')
+  const latest = Math.max(...firing.map((a) => a.firedAt ?? 0))
+  return firing.filter((a) => (a.firedAt ?? 0) === latest)
 }
 
 export function nextAlert(t: Timer): TimerAlert | undefined {
@@ -144,8 +163,9 @@ export function advance(t: Timer, now: number): TimerEvent | null {
     const next = nextAlert(t)
 
     if (next && next.atMs <= elapsed && next.atMs < t.durationMs) {
-      // A newer alert replaces any the cook never got to acknowledge.
-      for (const a of t.alerts) if (a.state === 'firing') a.state = 'done'
+      // A repeat replaces the one before it, if the cook never got to that. A different alert
+      // doesn't: "baste" mustn't make "flip" disappear.
+      for (const a of t.alerts) if (a.state === 'firing' && a.planId === next.planId) a.state = 'done'
       next.state = 'firing'
       next.firedAt = t.runningSince + (next.atMs - t.elapsedMs)
       if (next.pause) {
@@ -173,15 +193,16 @@ export function advance(t: Timer, now: number): TimerEvent | null {
 /**
  * Confirm the firing alert ("Flipped"). If the alert was holding the countdown, the first Done
  * only marks it seen (the reminders stop, the timer stays held: status 'held'); resuming is
- * the next press (Continue). An alert that wasn't holding is done in one.
+ * the next press (Continue). An alert that wasn't holding is done in one. With several
+ * waiting, each gets its own Done.
  */
 export function acknowledge(t: Timer, now: number): void {
   const firing = firingAlert(t)
-  if (firing && t.pausedBy === 'alert') {
-    firing.state = 'seen'
+  if (firing) {
+    firing.state = firing.pause && t.pausedBy === 'alert' ? 'seen' : 'done'
     return
   }
-  for (const a of t.alerts) if (a.state === 'firing' || a.state === 'seen') a.state = 'done'
+  for (const a of t.alerts) if (a.state === 'seen') a.state = 'done'
   if (t.pausedBy === 'alert') {
     t.pausedBy = null
     t.runningSince = now
@@ -209,11 +230,14 @@ export function resume(t: Timer, now: number): void {
   t.runningSince = now
 }
 
-/** The end has moved: an alert set before it moves along, or is due now if its moment is already behind. */
+/** The end has moved: alerts set before it move along, or are due now if their moment is already behind. */
 function followEnd(t: Timer, elapsed: number): void {
-  const { kind, from, atMs } = t.plan
-  if (kind !== 'at' || from !== 'end' || !atMs) return
-  for (const a of t.alerts) if (a.state === 'pending') a.atMs = Math.max(elapsed, t.durationMs - atMs)
+  for (const p of t.plans) {
+    if (p.kind !== 'at' || p.from !== 'end' || !p.atMs) continue
+    const at = Math.max(elapsed, t.durationMs - p.atMs)
+    for (const a of t.alerts) if (a.planId === p.id && a.state === 'pending') a.atMs = at
+  }
+  inOrder(t.alerts)
 }
 
 /**
@@ -246,27 +270,30 @@ export function addTime(t: Timer, ms: number, now: number): void {
   }
   followEnd(t, before)
   // Repeating alerts keep repeating through the added time.
-  if (t.plan.kind === 'every') {
-    const known = new Set(t.alerts.map((a) => a.atMs))
-    for (const fresh of buildAlerts(t.durationMs, t.plan)) {
-      if (fresh.atMs > before && !known.has(fresh.atMs)) t.alerts.push(fresh)
-    }
-    t.alerts.sort((a, b) => a.atMs - b.atMs)
+  for (const p of t.plans) {
+    if (p.kind !== 'every') continue
+    const known = new Set(t.alerts.filter((a) => a.planId === p.id).map((a) => a.atMs))
+    t.alerts.push(...alertsOf(t.durationMs, p).filter((a) => a.atMs > before && !known.has(a.atMs)))
   }
+  inOrder(t.alerts)
 }
 
 /**
- * Change a timer's mid-way alerts at any point, including while it runs. Alert
- * times that have already gone by are kept as history (so the bar still shows
- * them) but won't fire; one that is firing right now stays until it's confirmed.
+ * Change a timer's mid-way alerts at any point, including while it runs. Plans it already
+ * had are left exactly as they are (one that has gone off doesn't come back). A new plan's
+ * times that have already gone by are kept as history (so the bar still shows them) but
+ * won't fire. An alert that is firing right now stays until it's confirmed, even if its plan goes.
  */
-export function setPlan(t: Timer, plan: AlertPlan, now: number): void {
+export function setPlans(t: Timer, plans: AlertPlan[], now: number): void {
   const elapsed = elapsedMs(t, now)
-  const firing = t.alerts.filter((a) => a.state === 'firing' || a.state === 'seen') // a held clock must still be releasable
-  const fresh = buildAlerts(t.durationMs, plan).filter((a) => !firing.some((f) => f.atMs === a.atMs))
+  const had = new Set(t.plans.map((p) => p.id))
+  const has = new Set(plans.map((p) => p.id))
+  // A held clock must still be releasable.
+  const kept = t.alerts.filter((a) => has.has(a.planId) || a.state === 'firing' || a.state === 'seen')
+  const fresh = plans.filter((p) => !had.has(p.id)).flatMap((p) => alertsOf(t.durationMs, p))
   for (const a of fresh) if (a.atMs <= elapsed) a.state = 'done'
-  t.plan = { ...plan }
-  t.alerts = [...firing, ...fresh].sort((a, b) => a.atMs - b.atMs)
+  t.plans = plans.map((p) => ({ ...p }))
+  t.alerts = inOrder([...kept, ...fresh])
 }
 
 /** Waiting on the cook: a flip to confirm, a finished timer to dismiss, or a synced dish to put on. */

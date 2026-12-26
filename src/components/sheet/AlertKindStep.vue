@@ -3,9 +3,8 @@ import type { AlertKind } from '../../lib/timer'
 
 // Bell 1 · Which kind of alert
 defineProps<{
-  kind: AlertKind
-  /** The timer has alerts as it stands, so None means taking them away. */
-  hasAlerts: boolean
+  /** The kind being changed; null for a new alert. */
+  kind: AlertKind | null
   /** A halfway alert on a timer that's already past halfway could never fire. */
   pastHalfway: boolean
 }>()
@@ -14,10 +13,6 @@ const emit = defineEmits<{ pick: [kind: AlertKind] }>()
 
 <template>
   <div class="options">
-    <button type="button" class="option" :aria-pressed="kind === 'none'" @click="emit('pick', 'none')">
-      <strong>None</strong>
-      <span>{{ hasAlerts ? 'Remove the alerts and just count down' : 'Just count down' }}</span>
-    </button>
     <button type="button" class="option" :aria-pressed="kind === 'half'" :disabled="pastHalfway" @click="emit('pick', 'half')">
       <strong>Halfway</strong>
       <span>{{ pastHalfway ? "This timer is already past halfway" : 'One alert at the midpoint, like flipping a tray in the oven' }}</span>
