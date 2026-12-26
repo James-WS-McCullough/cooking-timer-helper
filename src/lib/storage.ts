@@ -34,7 +34,7 @@ export const STORAGE_KEY = 'sizzle:v1'
  *   1: timers + presets (no version field)
  *   2: + history; timers may carry prepped / sync fields; every timer and preset has a plan
  *   3: + notes, runs, recipes (chains of steps); a timer may carry a step ref
- *   4: a plan may be kind 'at' (once, atMs from the start or the end); nothing older needs changing
+ *   4: a plan may be kind 'at' (once, atMs from the start or the end), and its label the cook's own; nothing older needs changing
  */
 export const CURRENT_VERSION = 4
 

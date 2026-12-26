@@ -82,9 +82,6 @@ export function fill(template: string, { name = '', other = '', verb = '', ms = 
   return capital(template.replace(/\{(\w+)\}/g, (whole, key: string) => values[key] ?? whole))
 }
 
-/** "Give it a flip" works; "give it a take out" doesn't, so a two-word verb skips these lines. */
-const VERB_AS_NOUN = /\b(a|quick) \{verb\}|\{verb\} time/i
-
 function line(
   stem: 'started' | 'finished' | 'alert' | 'due' | 'nextUp',
   timer: Timer,
@@ -93,10 +90,8 @@ function line(
 ): string {
   const name = timer.name
   const pool = `${stem}${kindOf(name)}` as LinePool
-  const drink = DRINK.test(name)
-  const phrasal = /\s/.test(extra.verb?.trim() ?? '')
-  const suits = (l: string) => !(drink && /cook/i.test(l)) && !(phrasal && VERB_AS_NOUN.test(l))
-  return fill(pick(pool, random, suits), { name, ms: timer.durationMs, ...extra })
+  const noCooking = DRINK.test(name) ? (l: string) => !/cook/i.test(l) : undefined
+  return fill(pick(pool, random, noCooking), { name, ms: timer.durationMs, ...extra })
 }
 
 export const greeting = (first: boolean, random: Random = Math.random) => pick(first ? 'greetFirst' : 'greet', random)
@@ -106,9 +101,12 @@ export const duePhrase = (timer: Timer, random: Random = Math.random) => line('d
 /** A recipe's next timer step is on screen, waiting for its Start. */
 export const nextUpPhrase = (timer: Timer, random: Random = Math.random) => line('nextUp', timer, random)
 
-/** A mid-way alert. The label is already an imperative (Flip, Stir, Check, Baste, Take out, Rest). */
-export const alertPhrase = (timer: Timer, label: string, random: Random = Math.random) =>
-  line('alert', timer, random, { verb: label || 'check' })
+/** A mid-way alert. The label is already an imperative (Flip, Stir, Check, Baste), or the cook's own words, said as they are. */
+export const alertPhrase = (
+  timer: Timer,
+  { label, own }: { label: string; own?: boolean },
+  random: Random = Math.random,
+) => (own ? label : line('alert', timer, random, { verb: label || 'check' }))
 
 /** Sync Up & Start was pressed; `readyInMs` is the longest dish. */
 export const syncedPhrase = (readyInMs: number, random: Random = Math.random) =>

@@ -444,6 +444,12 @@ describe('an alert at a set time', () => {
     expect(times(createTimer('Beef', 10 * MIN, at(10, 'end'), T0))).toEqual([])
   })
 
+  it("carries the mark of a label in the cook's own words", () => {
+    const own = { ...at(10, 'end'), label: 'Take it out to rest', own: true }
+    expect(createTimer('Beef', 60 * MIN, own, T0).alerts[0]).toMatchObject({ label: 'Take it out to rest', own: true })
+    expect(createTimer('Beef', 60 * MIN, at(10, 'end'), T0).alerts[0]?.own).toBeUndefined()
+  })
+
   it('holds the clock only if asked to', () => {
     const rests = createTimer('Beef', 60 * MIN, at(10, 'end'), T0)
     expect(advance(rests, T0 + 50 * MIN)).toBe('alert')

@@ -11,6 +11,7 @@ export interface AlertPlan {
   everyMs: number // only used when kind === 'every'
   label: string // "Flip", "Stir"…
   pause: boolean // hold the countdown until the alert is acknowledged
+  own?: boolean // the label is the cook's own sentence ("Take it out to rest"): shown and said as written
   atMs?: number // only when kind === 'at': once, this long…
   from?: AlertFrom // …after the start, or before the end (which it then follows if time is added or taken)
 }
@@ -20,6 +21,7 @@ export interface TimerAlert {
   atMs: number // cooking time elapsed when this fires
   label: string
   pause: boolean
+  own?: boolean // as in the plan
   state: 'pending' | 'firing' | 'seen' | 'done' // seen: the cook has noted a holding alert; the timer waits for Continue
   firedAt: number | null // wall-clock moment it went off
 }
@@ -74,6 +76,7 @@ export function buildAlerts(durationMs: number, plan: AlertPlan): TimerAlert[] {
     atMs,
     label: plan.label,
     pause: plan.pause,
+    ...(plan.own && { own: true }),
     state: 'pending',
     firedAt: null,
   }))

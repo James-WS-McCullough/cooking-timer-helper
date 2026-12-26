@@ -4,17 +4,25 @@ import { formatDuration } from '../../lib/format'
 import type { AlertKind } from '../../lib/timer'
 
 // Bell 2 · Alert details (skipped for None)
-const props = defineProps<{ kind: AlertKind; pause: boolean; labels: readonly string[] }>()
+const props = defineProps<{ kind: AlertKind; pause: boolean }>()
 // The hold switch reports a toggle rather than a value: the editor needs to know the cook set it by hand.
-const emit = defineEmits<{ togglePause: []; other: [] }>()
+const emit = defineEmits<{ togglePause: []; other: []; write: [] }>()
 
 // How often: one of the tiles, or a time from the keypad, which Other then shows.
 const everyMs = defineModel<number>('everyMs', { required: true })
 const label = defineModel<string>('label', { required: true })
+/** The label is the cook's own sentence, from the pencil. */
+const own = defineModel<boolean>('own', { required: true })
 const keepAsPreset = defineModel<boolean>('keepAsPreset', { required: true })
 
 const MIN = 60_000
 const INTERVALS = [1, 2, 3, 5]
+const LABELS = ['Flip', 'Stir', 'Check', 'Baste']
+
+function pickLabel(l: string) {
+  label.value = l
+  own.value = false
+}
 
 const holdNote = computed(() => {
   // At a set time the food may be coming off the heat for good: don't guess where it is.
@@ -47,11 +55,18 @@ const isOther = computed(() => !INTERVALS.some((m) => m * MIN === everyMs.value)
 
   <section>
     <h3>Remind me to</h3>
-    <div class="labels" :class="{ six: labels.length > 4 }">
-      <button v-for="l in labels" :key="l" type="button" class="chip" :aria-pressed="label === l" @click="label = l">
+    <div class="labels">
+      <button v-for="l in LABELS" :key="l" type="button" class="chip" :aria-pressed="!own && label === l" @click="pickLabel(l)">
         {{ l }}
       </button>
     </div>
+    <button type="button" class="chip own" :aria-pressed="own" :aria-label="own ? `Your own: ${label}` : undefined" @click="emit('write')">
+      <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M4 20l1-4.5L16.5 4a2.1 2.1 0 0 1 3 3L8.5 19 4 20Z" />
+        <path d="M14.5 6l3.5 3.5" />
+      </svg>
+      <span>{{ own ? label : 'Your own' }}</span>
+    </button>
   </section>
 
   <button type="button" class="switch-row" role="switch" :aria-checked="pause" @click="emit('togglePause')">
@@ -89,8 +104,21 @@ const isOther = computed(() => !INTERVALS.some((m) => m * MIN === everyMs.value)
   gap: 8px;
 }
 
-.labels.six {
-  grid-template-columns: repeat(3, 1fr);
+.chip.own {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.chip.own svg {
+  flex: none;
+}
+
+.chip.own span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .labels .chip {

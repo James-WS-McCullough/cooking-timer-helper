@@ -63,7 +63,7 @@ describe("Sizzle's lines", () => {
           startedPhrase(t, random),
           finishedPhrase(t, random),
           duePhrase(t, random),
-          alertPhrase(t, 'Baste', random),
+          alertPhrase(t, { label: 'Baste' }, random),
           syncedPhrase(40 * MIN, random),
           waitingPhrase([name], random),
           waitingPhrase([name, 'Eggs'], random),
@@ -104,7 +104,7 @@ describe("Sizzle's lines", () => {
 
   it('always names the food and the action for an alert, and the food for a finish', () => {
     for (const random of everyChoice()) {
-      const flip = alertPhrase(named('Potatoes'), 'Flip', random)
+      const flip = alertPhrase(named('Potatoes'), { label: 'Flip' }, random)
       expect(flip.toLowerCase()).toContain('potatoes')
       expect(flip.toLowerCase()).toContain('flip')
       expect(finishedPhrase(named('Rice'), random).toLowerCase()).toContain('rice')
@@ -113,14 +113,9 @@ describe("Sizzle's lines", () => {
     }
   })
 
-  it('never uses a two-word verb as a noun', () => {
-    for (const name of ['Beef', 'Boil water', '']) {
-      for (const random of everyChoice()) {
-        const said = alertPhrase(named(name), 'Take out', random)
-        expect(said).toMatch(/take out/i)
-        expect(said).not.toMatch(/(a|quick) take out|take out time/i)
-      }
-    }
+  it("says the cook's own words exactly as written", () => {
+    const own = { label: 'Take it out to rest', own: true }
+    for (const random of everyChoice()) expect(alertPhrase(named('Beef'), own, random)).toBe('Take it out to rest')
   })
 
   it('keeps every line short enough to take in over a sizzling pan', () => {

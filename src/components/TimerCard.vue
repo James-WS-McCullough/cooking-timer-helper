@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useDialog } from '../lib/dialog'
-import { formatClock, formatDuration, formatSince, formatWhen } from '../lib/format'
+import { formatClock, formatDuration, formatSince, formatWhen, tidyName } from '../lib/format'
 import {
   elapsedMs,
   firingAlert,
@@ -96,28 +96,35 @@ const title = computed(() => props.timer.name || `${formatDuration(props.timer.d
 const headline = computed(() => {
   if (status.value === 'finished') return `${title.value} ready`
   if (status.value === 'due') return props.timer.name ? `Start ${props.timer.name}` : `Start · ${title.value}`
-  const label = firingAlert(props.timer)?.label ?? ''
+  const { label = '', own } = firingAlert(props.timer) ?? {}
+  if (own) return label // the dish is named above it
   return props.timer.name ? `${label} ${props.timer.name}` : `${label} · ${title.value}`
 })
+
+const ownWords = computed(() => status.value === 'alert' && !!firingAlert(props.timer)?.own)
 
 const hint = computed(() => {
   if (status.value === 'waiting')
     return props.timer.waitLeftMs != null ? 'Paused' : `then ${formatDuration(props.timer.durationMs)}`
   if (status.value === 'prepped') {
-    const { kind, label, everyMs, atMs = 0, from = 'start' } = props.timer.plan
-    if (kind === 'half') return `${label} halfway`
-    if (kind === 'every') return `${label} every ${formatDuration(everyMs)}`
-    if (kind === 'at') return `${label} ${formatWhen(atMs, from)}`
+    const { kind, label, own, everyMs, atMs = 0, from = 'start' } = props.timer.plan
+    if (kind !== 'none') {
+      const when =
+        kind === 'half' ? 'halfway' : kind === 'every' ? `every ${formatDuration(everyMs)}` : formatWhen(atMs, from)
+      // The cook's own words can be long: last, where they can be cut short without losing the time.
+      return own ? `${tidyName(when)} · ${label}` : `${label} ${when}`
+    }
     return 'Ready to start'
   }
   if (status.value === 'paused') return 'Paused'
   if (status.value === 'held') {
-    const did = (heldAlert(props.timer)?.label ?? 'flip').toLowerCase()
-    return did.includes(' ') ? 'Clock held' : `Held after the ${did}` // "after the take out" isn't English
+    const held = heldAlert(props.timer)
+    return held?.own ? 'Clock held' : `Held after the ${(held?.label ?? 'flip').toLowerCase()}`
   }
   const next = nextAlert(props.timer)
   if (!next) return `of ${formatDuration(props.timer.durationMs)}`
-  return `${next.label} in ${formatClock(next.atMs - elapsedMs(props.timer, props.now))}`
+  const left = formatClock(next.atMs - elapsedMs(props.timer, props.now))
+  return next.own ? `In ${left} · ${next.label}` : `${next.label} in ${left}`
 })
 
 const pendingNote = computed(() => {
@@ -166,7 +173,7 @@ onBeforeUnmount(() => {
       <span :key="pulse" class="shimmer" aria-hidden="true" />
       <header class="top">
         <FoodIcon :key="pulse" :name="timer.name" class="icon" :class="motion" />
-        <h2 class="headline">{{ headline }}</h2>
+        <h2 class="headline" :class="{ own: ownWords }"><small v-if="ownWords">{{ title }}</small>{{ headline }}</h2>
         <span class="note tabular">{{ pendingNote }}</span>
       </header>
 
@@ -311,6 +318,19 @@ onBeforeUnmount(() => {
   white-space: nowrap;
 }
 
+/* The cook's own words: all of them, under the dish they're for. */
+.headline.own {
+  display: block; /* no two-line limit */
+  overflow-wrap: anywhere;
+  font-size: 1.3rem;
+}
+
+.headline.own small {
+  display: block;
+  font-size: 0.85rem;
+  font-weight: 650;
+}
+
 .name {
   font-size: 1.1rem;
   font-weight: 650;
@@ -433,6 +453,11 @@ onBeforeUnmount(() => {
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+}
+
+/* A long hint gives way to the button, not the other way round. */
+.main > .ctl {
+  flex: none;
 }
 
 .clock {

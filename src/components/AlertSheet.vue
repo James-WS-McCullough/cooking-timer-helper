@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { formatDuration, formatWhen } from '../lib/format'
+import { formatDuration, formatWhen, tidyName } from '../lib/format'
 import { type AlertFrom, type AlertKind, type AlertPlan, elapsedMs, NO_ALERTS, type Timer } from '../lib/timer'
 import { setTimerPlan, state, upsertPreset } from '../store'
 import FoodIcon from './FoodIcon.vue'
@@ -8,41 +8,50 @@ import AlertDetailsStep from './sheet/AlertDetailsStep.vue'
 import AlertKindStep from './sheet/AlertKindStep.vue'
 import AlertWhenStep from './sheet/AlertWhenStep.vue'
 import KeypadStep from './sheet/KeypadStep.vue'
+import OwnWordsStep from './sheet/OwnWordsStep.vue'
 import SheetShell from './sheet/SheetShell.vue'
 import { useSteps } from './sheet/steps'
 import { digitOf, useTimeEntry } from './sheet/timeEntry'
 
 // Editing the mid-way alerts of a timer that already exists (the bell on its card):
-// which kind → (when, for one at a set time) → its details, with the keypad for a time that isn't a tile. A prepped timer's sheet wears the prep colour, like its card.
+// which kind → (when, for one at a set time) → its details, with the keypad for a time that isn't a tile and a text box for the cook's own words. A prepped timer's sheet wears the prep colour, like its card.
 const props = defineProps<{ timer: Timer }>()
 const emit = defineEmits<{ close: [] }>()
 
 const MIN = 60_000
 
 // One decision per screen, and most taps move forward on their own.
-const STEPS = ['alerts', 'when', 'details', 'keypad'] as const
+const STEPS = ['alerts', 'when', 'details', 'keypad', 'words'] as const
 const TITLES: Record<(typeof STEPS)[number], string> = {
   alerts: 'Alerts along the way?',
   when: 'When?',
   details: 'Alert details',
   keypad: 'How often?',
+  words: 'Remind me to…',
 }
 const { step, direction, go, back } = useSteps(STEPS)
 
 const current = props.timer.plan ?? NO_ALERTS
 const kind = ref<AlertKind>(current.kind)
 const label = ref(current.label)
+const own = ref(current.own ?? false)
 
-// The screens this kind of alert goes through. The keypad is a detour off the one that asks
-// for a time, and its dot only shows once there.
+// The screens this kind of alert goes through. The keypad (off the one that asks for a time)
+// and the text box (off the details) are detours, whose dots only show once there.
 const path = computed<(typeof STEPS)[number][]>(() => {
   const keypad = step.value === 'keypad' ? (['keypad'] as const) : []
-  return kind.value === 'at' ? ['alerts', 'when', ...keypad, 'details'] : ['alerts', 'details', ...keypad]
+  const words = step.value === 'words' ? (['words'] as const) : []
+  return kind.value === 'at'
+    ? ['alerts', 'when', ...keypad, 'details', ...words]
+    : ['alerts', 'details', ...keypad, ...words]
 })
 const goBack = () => back(path.value[path.value.indexOf(step.value) - 1])
 
-const LABELS = ['Flip', 'Stir', 'Check', 'Baste']
-const labels = computed(() => (kind.value === 'at' ? [...LABELS, 'Take out', 'Rest'] : LABELS))
+const draft = ref('')
+function write() {
+  draft.value = own.value ? label.value : ''
+  go('words')
+}
 const everyMs = ref(current.kind === 'every' ? current.everyMs : 2 * MIN)
 const keepAsPreset = ref(false)
 
@@ -61,10 +70,6 @@ const pastHalfway = computed(() => elapsedMs(props.timer, state.now) >= props.ti
 
 function pickKind(k: AlertKind) {
   if (k === 'half' && pastHalfway.value) return
-  if (k !== kind.value) {
-    if (k === 'at') label.value = 'Take out'
-    else if (!LABELS.includes(label.value)) label.value = 'Flip'
-  }
   kind.value = k
   if (!pauseTouched) pause.value = k === 'half'
   if (k === 'none') applyAlerts()
@@ -109,6 +114,7 @@ const plan = computed<AlertPlan>(() => ({
   everyMs: kind.value === 'every' ? everyMs.value : 0,
   label: label.value,
   pause: kind.value !== 'none' && pause.value,
+  ...(kind.value !== 'none' && own.value && { own: true }),
   ...(kind.value === 'at' && { atMs: atMs.value ?? 0, from: from.value }),
 }))
 
@@ -129,6 +135,11 @@ const subject = computed(() => `${props.timer.name || 'Timer'} · ${formatDurati
 
 function onSubmit() {
   if (step.value === 'details' && !detailsProblem.value) applyAlerts()
+  if (step.value === 'words' && draft.value.trim()) {
+    label.value = tidyName(draft.value)
+    own.value = true
+    goBack()
+  }
   if (step.value === 'when' && !whenProblem.value) go('details')
   if (step.value === 'keypad' && typedMs.value && !typedProblem.value) {
     if (kind.value === 'at') atMs.value = typedMs.value
@@ -165,13 +176,15 @@ function onSheetKey(e: KeyboardEvent) {
       v-else-if="step === 'details'"
       v-model:every-ms="everyMs"
       v-model:label="label"
+      v-model:own="own"
       v-model:keep-as-preset="keepAsPreset"
       :kind="kind"
-      :labels="labels"
       :pause="pause"
       @toggle-pause="togglePause"
       @other="openKeypad"
+      @write="write"
     />
+    <OwnWordsStep v-else-if="step === 'words'" v-model="draft" />
     <KeypadStep v-else :entry="entry" :problem="typedProblem" @tap="tap" />
 
     <!-- The button says what's been chosen, or what's wrong with it: no extra line to push the tiles about -->
@@ -181,6 +194,9 @@ function onSheetKey(e: KeyboardEvent) {
     <template v-else-if="step === 'details'" #foot>
       <p v-if="detailsProblem" class="problem" role="alert">{{ detailsProblem }}</p>
       <button type="submit" class="next" :disabled="!!detailsProblem">Set alert</button>
+    </template>
+    <template v-else-if="step === 'words'" #foot>
+      <button type="submit" class="next" :disabled="!draft.trim()">Done</button>
     </template>
     <template v-else-if="step === 'keypad'" #foot>
       <button type="submit" class="next" :disabled="!typedMs || !!typedProblem">

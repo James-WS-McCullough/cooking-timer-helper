@@ -30,6 +30,7 @@ import {
   addTime,
   advance,
   createTimer,
+  firingAlert,
   isPending,
   msUntilNeeded,
   pause,
@@ -110,12 +111,15 @@ const titleOf = (t: Timer) => t.name || `${formatDuration(t.durationMs)} timer`
 function tell(t: Timer, event: TimerEvent): void {
   if (event === 'finished') announce(`${titleOf(t)} is ready`, true)
   else if (event === 'due') announce(`Start ${titleOf(t)} now`, true)
-  else announce(`${t.alerts.find((a) => a.state === 'firing')?.label ?? t.plan.label} ${titleOf(t)}`, true)
+  else {
+    const { label, own } = firingAlert(t) ?? t.plan
+    announce(own ? `${titleOf(t)}: ${label}` : `${label} ${titleOf(t)}`, true)
+  }
 }
 
 function announceByVoice(t: Timer, event: TimerEvent): void {
   if (event === 'alert') {
-    say(alertPhrase(t, t.alerts.find((a) => a.state === 'firing')?.label ?? t.plan.label), SPEAK_AFTER_SFX_MS, 'urgent')
+    say(alertPhrase(t, firingAlert(t) ?? t.plan), SPEAK_AFTER_SFX_MS, 'urgent')
     return
   }
   say(lineFor(t, event), SPEAK_AFTER_SFX_MS, 'urgent')
@@ -500,7 +504,7 @@ export const resumeTimer = (id: string) =>
 export const setTimerPlan = (id: string, plan: AlertPlan) =>
   withTimer(id, (t, now) => {
     setPlan(t, plan, now)
-    if (plan.kind !== 'none') rehearse(alertPhrase(t, plan.label))
+    if (plan.kind !== 'none') rehearse(alertPhrase(t, plan))
     void play('beep', true)
   })
 

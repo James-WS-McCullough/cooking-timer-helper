@@ -117,16 +117,16 @@ test('an alert at a set time from the end: tiles that cannot apply are faded, an
   await expect(sheet(page).getByRole('button', { name: '5 min from the start' })).toBeEnabled()
   await tile('From end').click()
   await sheet(page).getByRole('button', { name: '5 min from the end' }).click()
-  await expect(tile('Take out')).toHaveAttribute('aria-pressed', 'true')
+  await tile('Check').click()
   await expect(sheet(page).getByRole('switch', { name: /Hold timer/ })).not.toBeChecked()
   await sheet(page).getByRole('button', { name: 'Set alert' }).click()
-  await expect(card(page, 'Potatoes')).toContainText(new RegExp(`Take out in ${around('15:00')}`))
+  await expect(card(page, 'Potatoes')).toContainText(new RegExp(`Check in ${around('15:00')}`))
 
   await page.getByRole('button', { name: '30 seconds more for Potatoes' }).click() // it stays 5 min from the end
-  await expect(card(page, 'Potatoes')).toContainText(new RegExp(`Take out in ${around('15:30')}`))
+  await expect(card(page, 'Potatoes')).toContainText(new RegExp(`Check in ${around('15:30')}`))
   await pass(page, 16 * MIN)
-  const out = card(page, 'Take out Potatoes')
-  await expect(out).toContainText(new RegExp(`${around('4:30')} left`)) // running on while it rests
+  const out = card(page, 'Check Potatoes')
+  await expect(out).toContainText(new RegExp(`${around('4:30')} left`)) // running on past it
   await out.getByRole('button', { name: 'Done, Potatoes' }).click()
   await expect(card(page, 'Potatoes').getByRole('button', { name: 'Pause Potatoes' })).toBeVisible()
 })
@@ -144,6 +144,7 @@ test('a set time can be typed, can hold the clock, and is there to change afterw
   await page.keyboard.press('Enter')
   await expect(sheet(page).getByRole('button', { name: '13 min', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await sheet(page).getByRole('button', { name: '13 min from the start' }).click()
+  await sheet(page).getByRole('button', { name: 'Check', exact: true }).click()
   await sheet(page)
     .getByRole('switch', { name: /Hold timer/ })
     .click()
@@ -157,9 +158,46 @@ test('a set time can be typed, can hold the clock, and is there to change afterw
   await sheet(page).getByRole('button', { name: 'Close' }).click()
 
   await pass(page, 10 * MIN)
-  await expect(card(page, 'Take out Potatoes')).toContainText('7:00 left')
-  await card(page, 'Take out Potatoes').getByRole('button', { name: 'Done, Potatoes' }).click()
-  await expect(card(page, 'Potatoes')).toContainText('Clock held')
+  await expect(card(page, 'Check Potatoes')).toContainText('7:00 left')
+  await card(page, 'Check Potatoes').getByRole('button', { name: 'Done, Potatoes' }).click()
+  await expect(card(page, 'Potatoes')).toContainText('Held after the check')
   await card(page, 'Potatoes').getByRole('button', { name: 'Continue Potatoes' }).click()
   await expect(card(page, 'Potatoes').getByRole('timer')).toHaveText(clockNear('7:00'))
+})
+
+test("an alert in the cook's own words is shown and said as written, for any kind of alert", async ({ page }) => {
+  await page.getByRole('button', { name: 'Add a flip or stir alert to Potatoes' }).click()
+  await sheet(page)
+    .getByRole('button', { name: /^Halfway/ })
+    .click()
+  await sheet(page).getByRole('button', { name: 'Your own' }).click()
+  const box = sheet(page).getByRole('textbox', { name: 'Your reminder' })
+  await expect(box).toBeFocused()
+  await expect(sheet(page).getByRole('button', { name: 'Done' })).toBeDisabled()
+  await page.keyboard.type('take them out to rest under foil')
+  await page.keyboard.press('Enter')
+  const mine = sheet(page).getByRole('button', { name: 'Your own: Take them out to rest under foil' })
+  await expect(mine).toHaveAttribute('aria-pressed', 'true')
+  await expect(sheet(page).getByRole('button', { name: 'Flip', exact: true })).toHaveAttribute('aria-pressed', 'false')
+  await sheet(page).getByRole('button', { name: 'Set alert' }).click()
+  await expect(card(page, 'Potatoes')).toContainText(
+    new RegExp(`In ${around('10:00')} · Take them out to rest under foil`),
+  )
+
+  // The words are there to change, and carry over to another kind of alert.
+  await page.getByRole('button', { name: 'Change alerts for Potatoes' }).click()
+  await sheet(page)
+    .getByRole('button', { name: /^Every/ })
+    .click()
+  await mine.click()
+  await expect(box).toHaveValue('Take them out to rest under foil')
+  await sheet(page).getByRole('button', { name: 'Close' }).click()
+
+  await pass(page, 10 * MIN)
+  const headline = page.getByRole('heading', { name: 'Potatoes Take them out to rest under foil' })
+  await expect(headline).toBeVisible()
+  expect(await headline.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1) // none of it cut off
+  await expect(page.locator('.sr-only[role="alert"]')).toHaveText('Potatoes: Take them out to rest under foil')
+  await page.getByRole('button', { name: 'Done, Potatoes' }).click()
+  await expect(card(page, 'Potatoes')).toContainText('Clock held')
 })

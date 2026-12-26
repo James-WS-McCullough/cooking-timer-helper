@@ -5,8 +5,7 @@
 //   {Food}   the same, capitalised for the start of a sentence             Potatoes
 //   {is}     is / are        {it}  it / them        {those}  that / those  (agree with the name)
 //   {time}   the timer's length as spoken                                  6 minutes · 1 hour 5 minutes · 30 seconds
-//   {verb}   the alert word, lower-case: flip · stir · check · baste · rest {Verb}  capitalised
-//            ("take out" skips lines that use it as a noun: "a {verb}", "quick {verb}", "{Verb} time")
+//   {verb}   the alert word, lower-case: flip · stir · check · baste       {Verb}  capitalised
 //   {name}   the name exactly as written (used for tasks: "Boil water")
 //   {other}  a second waiting timer's name, as {food}
 //
